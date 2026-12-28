@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Groundwork repository consistency, Antigravity schema, and sanitization validator (pure stdlib).
+
+Exits 0 only when all enabled checks pass.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+ALLOWED_MANIFEST_KEYS = {
+    "$schema",
+    "name",
+    "displayName",
+    "description",
+    "version",
+    "disabled",
+    "logo",
+    "suggestedPrompts",
+    "skills",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "extensions",
+}
+
+FORBIDDEN_DISPLAY_TOKENS = ("antigravity", "gemini", "claude", "cursor", "plugin", "mcp")
+FORBIDDEN_VERIFIER_TOOLS = {"write_file", "edit_file"}
+MAX_PRELOAD_BYTES = 24_000
+MAX_SKILL_LINES = 500
+MAX_DESC_CHARS = 1024
+
+SANITIZATION_PATTERNS = [
+    (re.compile(r"/home/(?!(?:user|alice|bob|dev|example|runner|ubuntu)(?:/|$))[a-zA-Z0-9._-]+/"), "禁止包含本机个人绝对路径 /home/<user>/"),
+    (re.compile(r"[A-Za-z]:[/\\]Users[/\\]", re.I), "禁止包含个人 Windows 用户目录路径"),
+    (re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,})\b"), "疑似明文 API Token"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "疑似明文私钥"),
+]
+# Any MAC address outside locally administered RFC 7042 test prefix 02:00:00:xx:xx:xx
+ANY_MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, object], str]:
+    match = re.match(r"^---\n(.*?)\n---\n?(.*)$", text, re.S)
+    if not match:
+        return {}, text
+    raw_yaml, body = match.group(1), match.group(2)
+    fields: dict[str, object] = {}
+    lines = raw_yaml.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if not line.strip() or line.lstrip().startswith("#"):
+            idx += 1
+            continue
+        if ":" not in line:
+            idx += 1
+            continue
+        key, rest = line.split(":", 1)
+        key = key.strip()
+        val = rest.strip()
+        if val in (">-", ">", "|", "|-"):
+            folded: list[str] = []
+            idx += 1
+            while idx < len(lines) and (lines[idx].startswith("  ") or not lines[idx].strip()):
+                if lines[idx].strip():
+                    folded.append(lines[idx].strip())
+                idx += 1
+            fields[key] = " ".join(folded)
+            continue
+        if val == "":
+            items: list[str] = []
+            idx += 1
+            while idx < len(lines) and re.match(r"^\s*-\s+", lines[idx]):
+                items.append(re.sub(r"^\s*-\s+", "", lines[idx]).strip().strip("\"'"))
+                idx += 1
+            fields[key] = items
+            continue
+        fields[key] = val.strip("\"'")
+        idx += 1
+    return fields, body
+
+
+def check_plugin_manifest(root: Path, check_release_tag: bool = False) -> list[str]:
+    errors: list[str] = []
+    manifest_path = root / "plugin.json"
+    if not manifest_path.is_file():
+        return ["missing root plugin.json"]
+    try:
+        data = json.loads(read_text(manifest_path))
+    except json.JSONDecodeError as exc:
+        return [f"plugin.json invalid JSON: {exc}"]
+    if not isinstance(data, dict):
+        return ["plugin.json root must be a JSON object"]
+
+    extra = sorted(set(data.keys()) - ALLOWED_MANIFEST_KEYS)
+    if extra:
+        errors.append(f"plugin.json contains unrecognized keys (additionalProperties=false): {extra}")
+
+    name = data.get("name", "")
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        errors.append(f"plugin.json invalid kebab-case name: {name!r}")
+
+    display_name = data.get("displayName", "")
+    if not isinstance(display_name, str) or not display_name.strip():
+        errors.append("plugin.json missing displayName")
+    else:
+        lower_dn = display_name.lower()
+        for bad in FORBIDDEN_DISPLAY_TOKENS:
+            if re.search(rf"\b{bad}\b", lower_dn):
+                errors.append(f"plugin.json displayName must not include {bad!r}: {display_name!r}")
+
+    version = data.get("version", "")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        errors.append(f"plugin.json version must be SemVer MAJOR.MINOR.PATCH: {version!r}")
+
+    desc = data.get("description", "")
+    if not isinstance(desc, str) or not desc.strip():
+        errors.append("plugin.json missing description")
+
+    logo = data.get("logo", "")
+    if not isinstance(logo, str) or not (root / logo).is_file():
+        errors.append(f"plugin.json logo path does not exist: {logo!r}")
+
+    prompts = data.get("suggestedPrompts")
+    if not isinstance(prompts, list) or not (1 <= len(prompts) <= 3) or any(
+        not isinstance(p, str) or not p.strip() for p in prompts
+    ):
+        errors.append("plugin.json suggestedPrompts must be an array of 1..3 non-empty strings")
+
+    for url_key in ("homepage", "repository"):
+        url = data.get(url_key, "")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            errors.append(f"plugin.json {url_key} must start with https://")
+
+    if check_release_tag:
+        ref = os.environ.get("GITHUB_REF", "")
+        if ref.startswith("refs/tags/") and ref != f"refs/tags/v{version}":
+            errors.append(f"GITHUB_REF {ref!r} does not match plugin.json version v{version}")
+
+    return errors
+
+
+def check_skills(root: Path) -> list[str]:
+    errors: list[str] = []
+    skill_files = sorted((root / "skills").glob("*/SKILL.md"))
+    if not skill_files:
+        return ["no skills found under skills/*/SKILL.md"]
+
+    for path in skill_files:
+        rel = path.relative_to(root)
+        text = read_text(path)
+        fields, body = parse_frontmatter(text)
+        folder = path.parent.name
+        name = str(fields.get("name", ""))
+        desc = str(fields.get("description", ""))
+
+        if name != folder:
+            errors.append(f"{rel}: frontmatter name {name!r} != folder {folder!r}")
+        if not desc:
+            errors.append(f"{rel}: missing description")
+        elif len(desc) > MAX_DESC_CHARS:
+            errors.append(f"{rel}: description exceeds {MAX_DESC_CHARS} chars ({len(desc)})")
+        if name and f"/{name}" not in desc:
+            errors.append(f"{rel}: description missing trigger /{name}")
+
+        body_bytes = len(body.encode("utf-8"))
+        line_count = len(text.splitlines())
+        if body_bytes > MAX_PRELOAD_BYTES:
+            errors.append(f"{rel}: body exceeds {MAX_PRELOAD_BYTES} bytes ({body_bytes})")
+        if line_count > MAX_SKILL_LINES:
+            errors.append(f"{rel}: exceeds {MAX_SKILL_LINES} lines ({line_count})")
+
+        for section in ("## 做法", "## 可复制提示词", "## 来源"):
+            if section not in text:
+                errors.append(f"{rel}: missing required section {section}")
+
+        manual = str(fields.get("disable-model-invocation", "false")).lower()
+        if manual not in ("true", "false"):
+            errors.append(f"{rel}: invalid disable-model-invocation value {manual!r}")
+        elif (manual == "true") != ("仅在用户明确调用" in desc):
+            errors.append(f"{rel}: disable-model-invocation flag conflicts with description wording")
+
+    return errors
+
+
+def check_agents(root: Path) -> list[str]:
+    errors: list[str] = []
+    agent_path = root / "agents" / "gw-verifier.md"
+    if not agent_path.is_file():
+        return ["missing agents/gw-verifier.md"]
+    fields, _ = parse_frontmatter(read_text(agent_path))
+    if fields.get("name") != "gw-verifier":
+        errors.append("agents/gw-verifier.md: name must be 'gw-verifier'")
+    if fields.get("model") != "inherit":
+        errors.append("agents/gw-verifier.md: model must be 'inherit' (no hardcoded model name)")
+    tools = fields.get("tools")
+    if not isinstance(tools, list) or not tools:
+        errors.append("agents/gw-verifier.md: tools allowlist must be explicitly declared")
+    else:
+        leaked = sorted(FORBIDDEN_VERIFIER_TOOLS.intersection(tools))
+        if leaked:
+            errors.append(f"agents/gw-verifier.md: read-only verifier must NOT have write/edit tools: {leaked}")
+    return errors
+
+
+def check_rules(root: Path) -> list[str]:
+    errors: list[str] = []
+    rule_path = root / "rules" / "groundwork-state.md"
+    if not rule_path.is_file():
+        return ["missing rules/groundwork-state.md"]
+    text = read_text(rule_path)
+    fields, _ = parse_frontmatter(text)
+    if fields.get("trigger") != "glob":
+        errors.append(f"rules/groundwork-state.md: trigger must be 'glob' (zero global pollution), got {fields.get('trigger')!r}")
+    globs = str(fields.get("globs", ""))
+    if ".groundwork/state.md" not in globs:
+        errors.append("rules/groundwork-state.md: globs must scope to .groundwork/state.md")
+    if len(text.encode("utf-8")) > MAX_PRELOAD_BYTES:
+        errors.append("rules/groundwork-state.md: exceeds 24,000 byte limit")
+    return errors
+
+
+def check_resources_json(root: Path) -> list[str]:
+    errors: list[str] = []
+    res_dir = root / "resources"
+    if not res_dir.is_dir():
+        return ["missing resources/ directory"]
+    for path in sorted(res_dir.rglob("*.json")):
+        rel = path.relative_to(root)
+        try:
+            data = json.loads(read_text(path))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{rel}: invalid JSON ({exc})")
+            continue
+        if path.name.endswith(".sidecar.json"):
+            has_cmd = "command" in data
+            has_builtin = "builtin" in data
+            if has_cmd == has_builtin:
+                errors.append(f"{rel}: sidecar must set exactly one of 'command' or 'builtin'")
+        if path.name == "hooks.template.json":
+            if not isinstance(data, dict) or not data:
+                errors.append(f"{rel}: hooks template must be a non-empty object")
+    return errors
+
+
+def check_readme_and_examples(root: Path) -> list[str]:
+    errors: list[str] = []
+    readme_path = root / "README.md"
+    if not readme_path.is_file():
+        return ["missing README.md"]
+    readme = read_text(readme_path)
+
+    actual_skills = {p.parent.name for p in (root / "skills").glob("*/SKILL.md")}
+    linked_skills = set(re.findall(r"\]\(skills/([a-z0-9-]+)/SKILL\.md\)", readme))
+    for missing in sorted(actual_skills - linked_skills):
+        errors.append(f"README.md: missing skill link for {missing!r}")
+    for extra in sorted(linked_skills - actual_skills):
+        errors.append(f"README.md: links unknown skill {extra!r}")
+
+    examples_dir = root / "examples"
+    actual_examples = sorted(p.name for p in examples_dir.iterdir() if p.is_dir()) if examples_dir.is_dir() else []
+    if len(actual_examples) < 6:
+        errors.append(f"examples/: expected >=6 sandboxes, found {len(actual_examples)}")
+    for ex in actual_examples:
+        ex_dir = examples_dir / ex
+        if not (ex_dir / "WALKTHROUGH.md").is_file():
+            errors.append(f"examples/{ex}: missing WALKTHROUGH.md")
+        if not (ex_dir / "verify_case.py").is_file():
+            errors.append(f"examples/{ex}: missing verify_case.py")
+        if f"examples/{ex}/WALKTHROUGH.md" not in readme:
+            errors.append(f"README.md: missing link to examples/{ex}/WALKTHROUGH.md")
+
+    return errors
+
+
+def check_relative_links(root: Path) -> list[str]:
+    errors: list[str] = []
+    md_files = sorted(root.rglob("*.md"))
+    for path in md_files:
+        if ".git" in path.parts:
+            continue
+        text = read_text(path)
+        for target in re.findall(r"\]\(([^)\s]+)\)", text):
+            if target.startswith(("http://", "https://", "#", "mailto:", "file://")):
+                continue
+            rel_target = target.split("#")[0]
+            if not rel_target:
+                continue
+            if not (path.parent / rel_target).resolve().exists() and not (root / rel_target).resolve().exists():
+                errors.append(f"{path.relative_to(root)}: broken relative link {target!r}")
+    return errors
+
+
+def check_sanitization(root: Path) -> list[str]:
+    errors: list[str] = []
+    skip_dirs = {".git", "__pycache__", ".tmp", "dist"}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or any(part in skip_dirs for part in path.parts):
+            continue
+        # Skip self validator file because it intentionally contains detection regexes
+        if path.resolve() == Path(__file__).resolve():
+            continue
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".zip"}:
+            continue
+        try:
+            text = read_text(path)
+        except UnicodeDecodeError:
+            continue
+        rel = path.relative_to(root)
+        for pattern, msg in SANITIZATION_PATTERNS:
+            if pattern.search(text):
+                errors.append(f"{rel}: {msg}")
+        for mac in ANY_MAC_RE.findall(text):
+            if not mac.lower().startswith("02:00:00:"):
+                errors.append(f"{rel}: 检测到非 RFC 7042 测试前缀的 MAC 地址 {mac!r}")
+    return errors
+
+
+def run_all(root: Path, check_release_tag: bool = False) -> dict[str, list[str]]:
+    return {
+        "plugin-manifest": check_plugin_manifest(root, check_release_tag=check_release_tag),
+        "skills": check_skills(root),
+        "agents": check_agents(root),
+        "rules": check_rules(root),
+        "resources-json": check_resources_json(root),
+        "readme-and-examples": check_readme_and_examples(root),
+        "relative-links": check_relative_links(root),
+        "sanitization": check_sanitization(root),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="仓库根目录")
+    parser.add_argument("--check-release-tag", action="store_true", help="校验 GITHUB_REF 标签与版本号一致")
+    args = parser.parse_args()
+
+    results = run_all(args.root.resolve(), check_release_tag=args.check_release_tag)
+    failed = 0
+    for name, errs in results.items():
+        if errs:
+            failed += 1
+            print(f"FAIL {name}")
+            for e in errs:
+                print(f"  - {e}")
+        else:
+            print(f"OK   {name}")
+    print(f"\n{len(results) - failed}/{len(results)} checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Groundwork Logo">
+  <defs>
+    <linearGradient id="gw-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+    <linearGradient id="gw-stone" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#64748B"/>
+    </linearGradient>
+  </defs>
+  <!-- ~10% outer transparent padding; legible on both light and dark backgrounds -->
+  <rect x="26" y="26" width="204" height="204" rx="40" fill="#0F172A" stroke="#2DD4BF" stroke-width="6"/>
+  <!-- Three foundational layers + upward check pillar -->
+  <rect x="54" y="168" width="148" height="24" rx="8" fill="url(#gw-accent)"/>
+  <rect x="54" y="132" width="112" height="24" rx="8" fill="url(#gw-stone)"/>
+  <rect x="54" y="96" width="76" height="24" rx="8" fill="#94A3B8"/>
+  <!-- Verification checkmark badge -->
+  <circle cx="176" cy="92" r="30" fill="#14B8A6"/>
+  <path d="M162 92 L172 102 L192 80" fill="none" stroke="#0F172A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,16 @@
+{
+  "groundwork-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/guard_example.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

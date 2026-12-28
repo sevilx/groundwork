@@ -1,0 +1,18 @@
+name: 功能或场景建议（Feature Request）
+description: 建议新增 Prompt 案例、跨领域场景、自动化配方或改进现有技能
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你正在尝试解决什么问题？
+      placeholder: 请描述真实项目卡点（特别是存量维护或高危/高敏场景）
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的改进方式
+      placeholder: 建议优先说明能否通过现有 6 技能的参考文档、Prompt 库或演练场覆盖，避免无序增加顶层技能
+    validations:
+      required: true

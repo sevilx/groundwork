@@ -1,0 +1,27 @@
+{
+  "display_name": "Groundwork 事件驱动收件目录监听",
+  "description": "常驻轻量监听指定投放目录，仅在检测到新文件到达时调用 agentapi 触发处理，无事零模型消耗。",
+  "command": "python3",
+  "args": [
+    "watch_inbox.py",
+    "--inbox",
+    "${inbox_dir}",
+    "--interval",
+    "30"
+  ],
+  "restart_policy": "on-failure",
+  "arguments": [
+    {
+      "key": "inbox_dir",
+      "description": "要监听新文件到达的投放目录绝对路径（例如项目 00_inbox）",
+      "string_arg": {
+        "placeholder": "/path/to/project/00_inbox"
+      }
+    }
+  ],
+  "agent_permissions": {
+    "access_grants": [
+      "read_file(${inbox_dir})"
+    ]
+  }
+}

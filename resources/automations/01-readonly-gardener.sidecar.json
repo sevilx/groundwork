@@ -1,0 +1,29 @@
+{
+  "display_name": "Groundwork 只读项目园丁巡检",
+  "description": "每周定时以只读权限巡检项目：检查超长规则文档、重复补丁杂草、档案健康度与未闭环卡点，绝不修改业务文件。",
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=Asia/Shanghai 0 9 * * 1",
+    "agentapi",
+    "new-conversation",
+    "--",
+    "以只读模式巡检 ${project_dir}：1) 检查 AGENTS.md 与 DECISIONS.md 是否逼近 24KB 上限；2) 抽查近期变更是否存在创可贴补丁扩散或未登记的不变量漂移；3) 汇总一份 3 分钟可读的园丁健康简报（不修改任何业务文件）。"
+  ],
+  "arguments": [
+    {
+      "key": "project_dir",
+      "description": "需要每周只读巡检的项目工作区目录",
+      "workspace_arg": {}
+    }
+  ],
+  "agent_permissions": {
+    "workspace_uris": [
+      "${project_dir}"
+    ],
+    "access_grants": [
+      "read_file(${project_dir})",
+      "command(git status)",
+      "command(git log)"
+    ]
+  }
+}

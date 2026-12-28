@@ -1,0 +1,23 @@
+name: 问题反馈（Bug Report）
+description: 反馈技能误触发、不触发、校验失败或文档错误
+labels: ["bug"]
+body:
+  - type: input
+    id: component
+    attributes:
+      label: 涉及组件
+      placeholder: 例如 /gw-verify、gw-verifier、scripts/validate.py 或 examples/06
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与预期表现
+      placeholder: 请描述你的输入提示词、实际行为与预期行为（注意脱敏，勿粘贴密钥或隐私数据）
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Antigravity 运行端
+      placeholder: Antigravity App / CLI / IDE / Remote Agents

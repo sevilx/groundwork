@@ -1,0 +1,10 @@
+# Proposed compose file (intentionally contains 3 security defects for sandbox 03)
+services:
+  report-api:
+    image: example-registry.invalid/report-api:1.2.0
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8080:8080"
+    environment:
+      APP_ENV: production
+      API_SECRET_KEY: "demo_hardcoded_secret_do_not_ship"

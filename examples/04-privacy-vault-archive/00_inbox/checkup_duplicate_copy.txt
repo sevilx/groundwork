@@ -1,0 +1,6 @@
+[FICTIONAL DEMO RECORD - NOT REAL PATIENT DATA]
+Record Date: 2026-06-15
+Subject: Alex Sample (Fictional)
+Fasting Glucose: 5.1 mmol/L (Ref: 3.9-6.1)
+Blood Pressure: 118/76 mmHg
+Notes: Annual routine checkup. HbA1c was not ordered in this visit.

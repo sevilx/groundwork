@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Unit tests and negative fault-injection tests for Groundwork validator, guard, and compare helpers."""
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "gw-distill" / "scripts"))
+sys.path.insert(0, str(ROOT / "resources" / "hooks"))
+
+import compare
+import guard_example
+import validate
+
+
+class TestGroundworkValidator(unittest.TestCase):
+    def _clone_repo(self, tmpdir: str) -> Path:
+        dest = Path(tmpdir) / "repo"
+        shutil.copytree(
+            ROOT,
+            dest,
+            ignore=shutil.ignore_patterns(".git", "__pycache__", ".tmp", "dist"),
+        )
+        return dest
+
+    def test_clean_repo_passes_all_checks(self) -> None:
+        results = validate.run_all(ROOT)
+        for name, errs in results.items():
+            self.assertEqual(errs, [], f"check {name} unexpectedly failed: {errs}")
+
+    def test_negative_unknown_manifest_key_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            mf = repo / "plugin.json"
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            data["unexpectedField"] = True
+            mf.write_text(json.dumps(data), encoding="utf-8")
+            errs = validate.check_plugin_manifest(repo)
+            self.assertTrue(any("unrecognized keys" in e for e in errs))
+
+    def test_negative_forbidden_display_name_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            mf = repo / "plugin.json"
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            data["displayName"] = "Antigravity Groundwork Plugin"
+            mf.write_text(json.dumps(data), encoding="utf-8")
+            errs = validate.check_plugin_manifest(repo)
+            self.assertTrue(any("displayName" in e for e in errs))
+
+    def test_negative_oversized_skill_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            sk = repo / "skills" / "gw-pilot" / "SKILL.md"
+            sk.write_text(sk.read_text(encoding="utf-8") + "\n" + ("x" * 25000), encoding="utf-8")
+            errs = validate.check_skills(repo)
+            self.assertTrue(any("exceeds 24000 bytes" in e for e in errs))
+
+    def test_negative_verifier_write_tool_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            ag = repo / "agents" / "gw-verifier.md"
+            ag.write_text(ag.read_text(encoding="utf-8").replace("- send_message", "- send_message\n  - write_file"), encoding="utf-8")
+            errs = validate.check_agents(repo)
+            self.assertTrue(any("write_file" in e for e in errs))
+
+    def test_negative_always_on_rule_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            rl = repo / "rules" / "groundwork-state.md"
+            rl.write_text(rl.read_text(encoding="utf-8").replace("trigger: glob", "trigger: always_on"), encoding="utf-8")
+            errs = validate.check_rules(repo)
+            self.assertTrue(any("must be 'glob'" in e for e in errs))
+
+    def test_negative_broken_link_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            rm = repo / "README.md"
+            rm.write_text(rm.read_text(encoding="utf-8") + "\n[broken](docs/NON_EXISTENT.md)\n", encoding="utf-8")
+            errs = validate.check_relative_links(repo)
+            self.assertTrue(any("NON_EXISTENT.md" in e for e in errs))
+
+    def test_negative_sanitization_leak_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            leak = repo / "docs" / "leak_test.md"
+            fake_mac = ":".join(["AA", "BB", "CC", "DD", "EE", "FF"])
+            fake_path = "/home/" + "jdoe/secret"
+            leak.write_text(f"Leaked MAC {fake_mac} and path {fake_path}", encoding="utf-8")
+            errs = validate.check_sanitization(repo)
+            self.assertTrue(any("MAC" in e for e in errs))
+            self.assertTrue(any("绝对路径" in e for e in errs))
+
+
+class TestHelpers(unittest.TestCase):
+    def test_compare_script_cases(self) -> None:
+        r_keep = compare.compare([84, 85, 86], [79, 80, 81], "ok", threshold=2.0)
+        self.assertEqual(r_keep["建议"], "保留完整说明")
+        r_short = compare.compare([80, 81, 82], [80, 80, 81], "ok", threshold=2.0)
+        self.assertEqual(r_short["建议"], "采用精简说明")
+        r_reg = compare.compare([90, 90, 90], [70, 70, 70], "regressed")
+        self.assertIn("禁止", str(r_reg["建议"]))
+        r_unk = compare.compare([90, 90, 90], [70, 70, 70], "unknown")
+        self.assertIn("暂缓", str(r_unk["建议"]))
+
+    def test_guard_example_blocks_and_allows(self) -> None:
+        deny_git = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add report.xlsx"}}})
+        self.assertEqual(deny_git["decision"], "deny")
+        deny_env = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.env"}}})
+        self.assertEqual(deny_env["decision"], "deny")
+        deny_nft = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "nft flush ruleset"}}})
+        self.assertEqual(deny_nft["decision"], "deny")
+        allow_example = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.env.example"}}})
+        self.assertEqual(allow_example["decision"], "allow")
+        allow_md = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add README.md"}}})
+        self.assertEqual(allow_md["decision"], "allow")
+
+
+if __name__ == "__main__":
+    unittest.main()

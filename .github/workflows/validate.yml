@@ -1,0 +1,39 @@
+name: Validate Groundwork Plugin
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Groundwork repository validator
+        run: python3 scripts/validate.py
+
+      - name: Run validator unit & negative fault tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Smoke-test compare.py helper
+        run: |
+          python3 skills/gw-distill/scripts/compare.py --full 84 85 86 --short 79 80 81 --probes ok
+          python3 skills/gw-distill/scripts/compare.py --full 80 80 80 --short 80 80 80 --probes regressed
+
+      - name: Sanity-check example sandbox referees
+        run: |
+          python3 examples/02-ops-automation/verify_case.py --self-check
+          python3 examples/04-privacy-vault-archive/verify_case.py --self-check
+          python3 examples/05-ppt-and-outreach-draft/verify_case.py --self-check
+          # Sandboxes 01, 03, 06 intentionally fail on unmodified buggy/unsafe fixtures
+          ! python3 examples/01-tool-project/verify_case.py
+          ! python3 examples/03-server-ops-safe/verify_case.py
+          ! python3 examples/06-network-ops-safe/verify_case.py

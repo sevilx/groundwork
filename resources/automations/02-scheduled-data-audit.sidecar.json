@@ -1,0 +1,36 @@
+{
+  "display_name": "Groundwork 定时数据与档案核验",
+  "description": "每日定时运行项目自带验证脚本，检查账目对账、档案零重复与 0 字节健康度，异常时生成摘要待审。",
+  "builtin": "schedule",
+  "args": [
+    "CRON_TZ=Asia/Shanghai 30 8 * * 1-5",
+    "agentapi",
+    "new-conversation",
+    "--",
+    "进入 ${project_dir}，以只读核验方式运行 ${verify_cmd}。按 /gw-verify 口径输出「通过 / 未通过 / 未验证」简报；如连续失败或发现异常数据，仅报告差异与定位线索，严禁擅自修改原始输入文件。"
+  ],
+  "arguments": [
+    {
+      "key": "project_dir",
+      "description": "项目工作区目录",
+      "workspace_arg": {}
+    },
+    {
+      "key": "verify_cmd",
+      "description": "只读校验命令（例如 python3 verify_case.py）",
+      "string_arg": {
+        "default_value": "python3 verify_case.py",
+        "placeholder": "python3 tools/check_health.py"
+      }
+    }
+  ],
+  "agent_permissions": {
+    "workspace_uris": [
+      "${project_dir}"
+    ],
+    "access_grants": [
+      "read_file(${project_dir})",
+      "command(python3)"
+    ]
+  }
+}

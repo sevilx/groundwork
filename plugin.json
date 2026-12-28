@@ -1,0 +1,30 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "groundwork",
+  "displayName": "Groundwork",
+  "version": "1.0.0",
+  "description": "Lean Antigravity-native project management plugin for greenfield builds, legacy maintenance, independent read-only verification, and safe long-running automation.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "用 /gw-align 对齐当前新项目或存量项目的目标、不变量与边界，并生成或链接 .groundwork/state.md",
+    "用 /gw-pilot 先用现成工具跑通一份最小可验证样板，并建立后续可复用的验证入口",
+    "用 /gw-verify 对照验收清单执行分级实物验收（里程碑或高风险变更启动 gw-verifier 独立只读复核）"
+  ],
+  "author": {
+    "name": "Ben",
+    "url": "https://github.com/sevilx"
+  },
+  "homepage": "https://github.com/sevilx/groundwork",
+  "repository": "https://github.com/sevilx/groundwork",
+  "license": "MIT",
+  "keywords": [
+    "project-management",
+    "workflow",
+    "verification",
+    "maintenance",
+    "automation",
+    "skills",
+    "guardrails",
+    "devops"
+  ]
+}

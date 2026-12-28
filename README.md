@@ -1,0 +1,120 @@
+# Groundwork · Antigravity 原生通用项目管理插件
+
+> **把地基打牢再盖楼**：一套纯净、精简、100% 原生适配 **Google Antigravity** 的全场景项目管理插件——同等服务于**新建项目**与**存量已建成项目的持续优化、自动化验收与长期维护**。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
+
+## 为什么做 Groundwork？
+
+用 AI 管理长期项目时，真正的痛点不是模型不够聪明，而是四个永远不会因模型升级而消失的边界：**隐性意图没对齐、自己验收自己产生幻觉、同一错误反复犯、以及存量系统改 A 坏 B 或文档膨胀失控**。
+
+Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件编织成一套**零默认侵入、摩擦极低**的闭环底座：
+- **6 个高正交通用技能**（主文件精简 + `references/` 按需加载，极省 20,000 token 定制预算）；
+- **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，终结口头“已完成”）；
+- **1 条条件触发轻量规则**（仅当工作区存在 `.groundwork/state.md` 时生效，普通日常聊天零污染）；
+- **全场景通用覆盖**：软件工具研发、账目审计核算、专业 PPT、云服务器安全运维、网络工程基线维护、高敏家庭/个人档案、对外商务草稿、文员文档归档及更多工作与生活琐事；
+- **完整存量友好设计**：`Adopt-Existing` 自动兼容已有 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；支持双会话防覆盖与 24 KB 文档冷热分层瘦身。
+
+```mermaid
+flowchart LR
+    U["新任务 / 存量项目维护"] --> T{"明确且5分钟完成?"}
+    T -- "是" --> D["默认模型直接执行"]
+    T -- "否" --> A["/gw-align 对齐与摸底"]
+    U -. "手动破局" .-> R["/gw-reframe 重写深化"]
+    R --> A
+    A --> S[(".groundwork/state.md")]
+    S --> P["/gw-pilot 最小试跑"]
+    P --> E["执行 / /plan / /swarm / /goal"]
+    E -. "补丁/膨胀" .-> UN["/gw-untangle 根因与减法"]
+    UN --> E
+    E --> V["/gw-verify 分级实物验收"]
+    V --> DS["/gw-distill 沉淀瘦身 (手动)"]
+```
+
+---
+
+## 快速安装与卸载（详见 [完整安装与卸载指南](docs/INSTALL_AND_UNINSTALL.md)）
+
+### 安装（推荐 CLI 一键安装）
+
+```bash
+# 1. 从 GitHub 一键安装 Groundwork 原生插件
+agy plugin install https://github.com/sevilx/groundwork
+
+# 2. 确认已启用与包含组件
+agy plugin list
+```
+
+> 同样支持在 **Antigravity App**（`Plugins > Installed`）管理、复制到项目 `.agents/plugins/groundwork/` 随 Git 团队共享（兼容 Remote Agents），或手动安装至 `~/.gemini/config/plugins/groundwork/`。
+
+### 停用与彻底卸载
+
+```bash
+# 临时停用（保留文件）
+agy plugin disable groundwork
+
+# 彻底卸载插件（不会误删你的业务代码或 .groundwork/ 数据）
+agy plugin uninstall groundwork
+```
+
+> 关于项目级安装卸载、CLI `/skills reload` 热重载、以及按需清理 `.groundwork/`、`.agents/hooks.json` 与本地 `sidecar` 自动化任务的精确步骤，请查阅 [docs/INSTALL_AND_UNINSTALL.md](docs/INSTALL_AND_UNINSTALL.md)。
+
+---
+
+## 6 个核心技能 + 只读验收专家
+
+| 入口 | 类型 | 核心作用 | 何时跳过 |
+| :--- | :--- | :--- | :--- |
+| [`/gw-align`](skills/gw-align/SKILL.md) | 按需协作 | 新项目对齐 / 存量先只读摸底 / 封存基线与禁区 / 自动化四盲区 / 状态图 / 写或链接 `.groundwork/state.md` | 5 分钟可完成的明确小任务 |
+| [`/gw-reframe`](skills/gw-reframe/SKILL.md) | **仅手动** | 三档破局：补 8–12 专业术语重写 / 专家四问深化（区分客观与主观偏好）/ 设挑战目标破局 | 普通问词或直接执行请求 |
+| [`/gw-pilot`](skills/gw-pilot/SKILL.md) | 按需协作 | 原件只读 + Draft-First 草稿优先，用现成工具跑通最小样板并建 4 类验证入口地图 | 成熟流程的常规修改 |
+| [`/gw-untangle`](skills/gw-untangle/SKILL.md) | 按需协作 | 拒绝创可贴：追首个错误决策、按信任倒金字塔清理杂草、按证据做减法 | 孤立单点小修 |
+| [`/gw-verify`](skills/gw-verify/SKILL.md) | 按需协作 | L1 主会话查实物 / L2 委派只读 [`gw-verifier`](agents/gw-verifier.md) 独立验收，支持正反双向与浸泡核验及 2 次失败熔断 | 尚无产物或仅写计划 |
+| [`/gw-distill`](skills/gw-distill/SKILL.md) | **仅手动** | 沉淀项目技能至 `.agents/skills/`、审计规则瘦身与 24 KB 冷热分层、生成钩子/自动化配方、提醒清理大文件 | 流程尚未跑顺 |
+
+---
+
+## 拿来即用的 Prompt 与进阶手册
+
+隔了两周忘记命令细节？直接按当前处境复制指令即可：
+- **[存量优先 · 32 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（70% 聚焦已建成项目的接手、优化、自动化验收、瘦身与长期维护）
+- **[8 大跨领域场景速查指南](docs/SCENARIOS.md)**（软件研发、财务审计核算、专业 PPT、云服务器运维、网络工程、高敏档案医疗、对外商务草稿、文员文档归档）
+- **[按需安全钩子模板](resources/hooks/README.md)**（便携独立 + 可选中央委托 `PreToolUse` 守卫）
+- **[4 层长期项目自动化与三步信任阶梯](resources/automations/README.md)**（`/goal`、`/automation`、`sidecar.json` 事件监听、Remote Agents 云端运行、`/swarm`）
+- **[跨代模型演进与生产隔离指南](docs/EVOLUTION.md)**（短/长命层试金石、新模型剪枝 SOP、工作区锁版本）
+
+---
+
+## 6 套可运行演练场（100% 虚构脱敏 + 客观裁判）
+
+克隆本仓库后，每套演练场均自带 `WALKTHROUGH.md` 跟跑剧本与纯 Python 标准库裁判脚本 `verify_case.py`：
+
+| 演练场 | 覆盖场景 | 快速运行裁判脚本 |
+| :--- | :--- | :--- |
+| [`01-tool-project`](examples/01-tool-project/WALKTHROUGH.md) | 软件/工具存量重构（浮点精度、重复 ID 冲突、负数漏校验） | `python3 examples/01-tool-project/verify_case.py` |
+| [`02-ops-automation`](examples/02-ops-automation/WALKTHROUGH.md) | 账目/订单高精度对账、行序保护与口水 SOP 瘦身 | `python3 examples/02-ops-automation/verify_case.py --self-check` |
+| [`03-server-ops-safe`](examples/03-server-ops-safe/WALKTHROUGH.md) | 云服务器容器安全审计（拦公网端口、明文密钥、缺探针与回滚） | `python3 examples/03-server-ops-safe/verify_case.py` |
+| [`04-privacy-vault-archive`](examples/04-privacy-vault-archive/WALKTHROUGH.md) | 高敏私密与文档归档（原件只读、MD5=0、0 字节=0、`UNVERIFIED`） | `python3 examples/04-privacy-vault-archive/verify_case.py --self-check` |
+| [`05-ppt-and-outreach-draft`](examples/05-ppt-and-outreach-draft/WALKTHROUGH.md) | 专业 PPT 大纲与对外业务草稿（数据 100% 匹配、审美留人、Draft-First） | `python3 examples/05-ppt-and-outreach-draft/verify_case.py --self-check` |
+| [`06-network-ops-safe`](examples/06-network-ops-safe/WALKTHROUGH.md) | 网络工程封存基线与防锁死（RFC 5737 虚构网段、规则顺序与正反隔离） | `python3 examples/06-network-ops-safe/verify_case.py` |
+
+---
+
+## 本地校验与自测
+
+```bash
+python3 scripts/validate.py
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
+# 若本机装有 Antigravity CLI，可再执行官方严格校验：
+agy plugin validate --strict .
+```
+
+## 溯源与致谢
+
+本项目由 **Ben**（[sevilx](https://github.com/sevilx)）面向 Google Antigravity 独立设计维护，部分方法论灵感汲取并诚挚致谢以下公开开源工作：
+- [Chee-0806/potato-skills](https://github.com/Chee-0806/potato-skills)（MIT License）
+- Lauren Tan（`@poteto`）的公开工程文章与 [Cursor pstack](https://github.com/cursor/plugins)
+
+## License
+
+[MIT](LICENSE)
