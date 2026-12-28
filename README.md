@@ -11,7 +11,7 @@
 Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件编织成一套**零默认侵入、摩擦极低**的闭环底座：
 - **6 个高正交通用技能**（主文件精简 + `references/` 按需加载，极省 20,000 token 定制预算）；
 - **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，终结口头“已完成”）；
-- **1 条条件触发轻量规则**（仅当工作区存在 `.groundwork/state.md` 时生效，普通日常聊天零污染）；
+- **1 条条件触发轻量规则**（仅当工作区存在 `.groundwork/state.md` 时生效，普通日常聊天零污染；`.groundwork/` 作为项目私有控制面目录，支持 `state.md` ≤40 行总索引 + 同目录按需挂载 `*_contract.md`、`verify_*.py` 与 `decisions.md`）；
 - **全场景通用覆盖**：软件工具研发、账目审计核算、专业 PPT、云服务器安全运维、网络工程基线维护、高敏家庭/个人档案、对外商务草稿、文员文档归档及更多工作与生活琐事；
 - **完整存量友好设计**：`Adopt-Existing` 自动兼容已有 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；支持双会话防覆盖与 24 KB 文档冷热分层瘦身。
 
@@ -77,7 +77,7 @@ agy plugin uninstall groundwork
 ## 拿来即用的 Prompt 与进阶手册
 
 隔了两周忘记命令细节？直接按当前处境复制指令即可：
-- **[存量优先 · 32 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（70% 聚焦已建成项目的接手、优化、自动化验收、瘦身与长期维护）
+- **[存量优先 · 35 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（70% 聚焦已建成项目的接手、优化、自动化验收、瘦身与长期维护）
 - **[8 大跨领域场景速查指南](docs/SCENARIOS.md)**（软件研发、财务审计核算、专业 PPT、云服务器运维、网络工程、高敏档案医疗、对外商务草稿、文员文档归档）
 - **[按需安全钩子模板](resources/hooks/README.md)**（便携独立 + 可选中央委托 `PreToolUse` 守卫）
 - **[4 层长期项目自动化与三步信任阶梯](resources/automations/README.md)**（`/goal`、`/automation`、`sidecar.json` 事件监听、Remote Agents 云端运行、`/swarm`）

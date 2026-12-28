@@ -11,15 +11,15 @@ reversibility: draft-first
 ## 1. 目标与非目标
 - 目标：<一句话可验证结果>
 - 非目标：<明确本次不做的事项>
-- 已有真相源链接（Adopt-Existing，无则填「本文件」）：`docs/SPEC.md` / `DECISIONS.md`
+- 控制面与已有真相源指针（Adopt-Existing）：`docs/SPEC.md` / `.groundwork/<topic>_contract.md`（如有）
 
 ## 2. 已锁决策、封存基线与禁区
-- 隐私与 Git 策略：`公开/内部`（可入 Git）或 `高敏私密`（已加入 `.gitignore`）
+- 隐私与防泄策略：`公开/内部`（可入 Git）或 `高敏私密`（已入 `.gitignore` / 同步与上传门禁拦截；禁放于公开外发子目录内）
 - 封存基线不变量：<不可退化的性能、吞吐、隔离或兼容红线>
 - 防踩踏禁区：<禁止触碰的配置、Web UI 开关或高危命令>
 
 ## 3. 验证入口与验收清单
-- 验证命令/功能地图：`<pytest / verify脚本 / dry-run / 状态探针>`
+- 验证命令/功能地图：`<pytest / .groundwork/verify_local.py / dry-run>`（未实跑须标 `(待实测)` 与端前提）
 - [ ] 核心功能/正向行为达标（附可复查命令）
 - [ ] 反向隔离/边界异常通过（附实证）
 - [ ] 浸泡复检（如适用，24–48h 后核对基线指标）

@@ -7,6 +7,21 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.1.0] - 2026-12-29
+
+### Added
+- **`.groundwork/` 私有控制面目录规范（P0）**：保持 `state.md` 严控 ≤40 行作总索引，正式约定同目录可按需挂载 `*_contract.md`（`/gw-reframe` 深化契约）、`verify_*.py`（`/gw-pilot` 本地只读验证入口）与 `decisions.md`，消除跨窗口上下文断层。
+- **沙盒外产物「双栏分列补证协议」（P0）**：在 `gw-verifier.md` 与 `gw-verify/SKILL.md` 中明确工作区外路径须诚实标 `未验证（沙盒外路径不可访问）`，允许预导出只读摘要至 `/tmp` 或由主会话宿主机只读补证，并在三态表中严格分列展示。
+- **3 条经实战验证的高复用 Prompt（P2）**：`docs/PROMPT_PLAYBOOK.md` 扩充至 35 条，新增「云控制台无头浏览器零写只读体检」「超长文档 24 KB 冷热分层（兼保单测全绿）」「Monorepo 跨目录死链 L2 独立验收」。
+- **双独立顶层 Key 跨 OS 钩子桥接范式（P1）**：`resources/hooks/README.md` 增补项目专属守卫与中央跨平台静默桥接双 key 解耦示例。
+
+### Improved
+- **非 Git 隐私防护双适配（P1）**：`/gw-align` 与 `state-vault-ops.md` 增补非 Git 同步白名单/上传门禁检查，明确绝不在公开脱敏子目录内部放置 `.groundwork/`。
+- **物理删减防跨目录死链（P1）**：`/gw-untangle` 与 `/gw-verify` 强化删除/重命名后的全仓活跃目录死链扫描与 Monorepo 根目录验收视角。
+- **24 KB 冷热分层单测前置核查（P1）**：`no-prose.md` 增加切分前检索 `tests/` 字面量/正则断言与 `*.md` 通配误报检查。
+- **存量验收命令防误抄 & `UNVERIFIED` 术语统一（P1）**：`/gw-align` 对未实跑的存量命令标注 `(待实测)` 与端前提，统一缺失事实标识为 `UNVERIFIED`。
+- **临时证据清理时机精准绑定（P2）**：`/gw-pilot` 与 `/gw-distill` 区分「明文敏感原件（归一即提醒清理）」与「待验收中间证据目录（保留至 L2 验收通过后再清理）」。
+
 ## [1.0.0] - 2026-12-28
 
 ### Added

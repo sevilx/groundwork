@@ -129,7 +129,7 @@ agy plugin install https://github.com/sevilx/groundwork
 ### 回滚到指定历史版本（Git Tag）
 
 ```bash
-git clone --branch v1.0.0 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.0.0
+git clone --branch v1.1.0 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.1.0
 agy plugin uninstall groundwork
-agy plugin install /tmp/groundwork-v1.0.0
+agy plugin install /tmp/groundwork-v1.1.0
 ```

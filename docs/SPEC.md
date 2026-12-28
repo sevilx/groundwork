@@ -20,7 +20,7 @@
    - **4 项进阶工程防线**：连续失败 2 次自动熔断记日志、财务/医疗/合同事实零编造出处锚点（缺失标 `UNVERIFIED`）、交付收尾临时产物清理提醒、`.groundwork/` Git 隐私分层策略。
 4. **配套全生命周期文档、存量优先 Prompt 指令库与 6 套可运行演练场**：
    - `docs/INSTALL_AND_UNINSTALL.md`（全端安装/停用/卸载/热重载/升级回滚/残留清理）；
-   - `docs/PROMPT_PLAYBOOK.md`（32 条场景直达可复制中文 Prompt，70% 聚焦存量项目维护）；
+   - `docs/PROMPT_PLAYBOOK.md`（35 条场景直达可复制中文 Prompt，70% 聚焦存量项目维护）；
    - `docs/SCENARIOS.md`（8 大跨领域速查表）与 `docs/EVOLUTION.md`（短/长命层试金石、新模型剪枝 SOP、生产锁版本隔离）；
    - `examples/01`–`06`（6 套 100% 脱敏可运行演练场，每套自带客观裁判脚本 `verify_case.py` 与 `WALKTHROUGH.md`）。
 
