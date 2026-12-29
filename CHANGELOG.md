@@ -7,6 +7,11 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.2.1] - 2026-12-29
+
+### Added
+- **多模块存量运维中枢两阶段实战实录（`docs/CASE_MULTI_WINDOW_OPS.md`）**：以 100% 虚构脱敏 `nebula-ops-hub` 为例，完整提供 W1–W6 全程根目录新建对话的一页切换速查表、公开脱敏区与私有受控区物理隔离规范、外部控制台只读白名单（含 `BatchGet*` 与 `BatchCreate*`/`BatchDelete*` 拦截）附属契约、L2 跨目录死链与双栏补证及 24 KB 兼保单测冷热分层全流程，并在 `README.md` 与 `docs/END_TO_END_GUIDE.md` 补齐互链。
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

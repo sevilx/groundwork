@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "groundwork",
   "displayName": "Groundwork",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Lean Antigravity-native project management plugin for greenfield builds, legacy maintenance, independent read-only verification, and safe long-running automation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
