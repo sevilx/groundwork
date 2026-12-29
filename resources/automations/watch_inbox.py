@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Lightweight event-driven inbox watcher for Antigravity Sidecars (stdlib only).
 
-Triggers `agentapi new-conversation` ONLY when new files appear in --inbox,
-avoiding wasteful scheduled LLM polling when nothing has changed.
+Triggers `agentapi new-conversation` ONLY when new/changed files in --inbox have
+stabilized across --settle-seconds (prevents premature triggers on large uploads).
+State files NEVER live inside project business directories (defaults to system
+tempdir or ANTIGRAVITY_EXECUTABLE_DATA_DIR) to avoid polluting archive indexes or MD5 checks.
 """
 from __future__ import annotations
 
@@ -11,8 +13,17 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+
+
+def resolve_data_dir() -> Path:
+    """Return persistent watcher state dir outside any project business directory."""
+    env_dir = os.environ.get("ANTIGRAVITY_EXECUTABLE_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    return Path(tempfile.gettempdir()) / "groundwork_watcher_state"
 
 
 def snapshot(inbox: Path) -> dict[str, tuple[int, int]]:
@@ -25,6 +36,21 @@ def snapshot(inbox: Path) -> dict[str, tuple[int, int]]:
         stat = entry.stat()
         items[entry.name] = (stat.st_size, int(stat.st_mtime))
     return items
+
+
+def wait_until_settled(
+    inbox: Path,
+    candidates: list[str],
+    initial: dict[str, tuple[int, int]],
+    settle_seconds: float,
+) -> tuple[list[str], dict[str, tuple[int, int]]]:
+    """Wait settle_seconds and return only candidates whose (size, mtime) stayed unchanged."""
+    if settle_seconds <= 0:
+        return candidates, initial
+    time.sleep(settle_seconds)
+    after = snapshot(inbox)
+    settled = [name for name in candidates if name in after and after.get(name) == initial.get(name)]
+    return settled, after
 
 
 def load_seen(state_file: Path) -> dict[str, list[int]]:
@@ -60,12 +86,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inbox", required=True, help="投放目录路径")
     parser.add_argument("--interval", type=int, default=30, help="本地文件轮询间隔（秒，不消耗模型）")
+    parser.add_argument(
+        "--settle-seconds",
+        type=float,
+        default=5.0,
+        help="大文件上传防抖等待秒数（默认 5 秒；--once 单测可传 0）",
+    )
     parser.add_argument("--once", action="store_true", help="仅执行一轮检测后退出（便于测试）")
     parser.add_argument("--dry-run", action="store_true", help="仅打印触发命令，不调用 agentapi")
     args = parser.parse_args()
 
     inbox = Path(args.inbox).expanduser().resolve()
-    data_dir = Path(os.environ.get("ANTIGRAVITY_EXECUTABLE_DATA_DIR", ".tmp/watcher_state"))
+    data_dir = resolve_data_dir()
     state_file = data_dir / "seen_inbox.json"
 
     seen_raw = load_seen(state_file)
@@ -73,11 +105,17 @@ def main() -> None:
 
     while True:
         current = snapshot(inbox)
-        new_files = [name for name, meta in current.items() if seen.get(name) != meta]
-        if new_files:
-            trigger_agent(inbox, new_files, args.dry_run)
-            save_seen(state_file, current)
-            seen = current
+        changed = [name for name, meta in current.items() if seen.get(name) != meta]
+        if changed:
+            settled, latest = wait_until_settled(inbox, changed, current, max(0.0, args.settle_seconds))
+            if settled:
+                trigger_agent(inbox, settled, args.dry_run)
+                updated_seen = dict(seen)
+                for name in settled:
+                    if name in latest:
+                        updated_seen[name] = latest[name]
+                save_seen(state_file, updated_seen)
+                seen = updated_seen
         if args.once:
             break
         time.sleep(max(5, args.interval))

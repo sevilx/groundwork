@@ -71,10 +71,12 @@ def evaluate(payload: dict) -> dict[str, str]:
     if name in ("write_file", "edit_file"):
         path_str = str(args.get("Path", ""))
         p = Path(path_str)
-        if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
+        is_example_env = p.name == ".env.example" or p.name.endswith(".env.example")
+        is_plaintext_env = p.name == ".env" or p.name.startswith(".env.") or p.name.endswith(".env")
+        if is_plaintext_env and not is_example_env:
             return {
                 "decision": "deny",
-                "reason": "[Groundwork Guard] 禁止在项目仓库内写入明文 .env 文件（仅允许 .env.example 占位模板）。",
+                "reason": "[Groundwork Guard] 禁止在项目仓库内写入明文 .env / *.env 文件（仅允许 .env.example / *.env.example 占位模板）。",
             }
 
     return {"decision": "allow"}

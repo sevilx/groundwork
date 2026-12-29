@@ -76,7 +76,8 @@ agy plugin uninstall groundwork
 
 ## 拿来即用的 Prompt 与进阶手册
 
-隔了两周忘记命令细节？直接按当前处境复制指令即可：
+第一次上手不确定何时新开窗口、或隔了两周忘记命令细节？直接从下方入口按图索骥：
+- **[🌟 新手保姆级端到端实战指南（窗口切换 · 模式切换 · 埋雷验真）](docs/END_TO_END_GUIDE.md)**（手把手 0→7 步走通存量台账治理，每轮自带 6 栏新手模板与纠偏口令）
 - **[存量优先 · 35 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（70% 聚焦已建成项目的接手、优化、自动化验收、瘦身与长期维护）
 - **[8 大跨领域场景速查指南](docs/SCENARIOS.md)**（软件研发、财务审计核算、专业 PPT、云服务器运维、网络工程、高敏档案医疗、对外商务草稿、文员文档归档）
 - **[按需安全钩子模板](resources/hooks/README.md)**（便携独立 + 可选中央委托 `PreToolUse` 守卫）
@@ -85,26 +86,27 @@ agy plugin uninstall groundwork
 
 ---
 
-## 6 套可运行演练场（100% 虚构脱敏 + 客观裁判）
+## 7 套可运行演练场（100% 虚构脱敏 + 客观裁判）
 
 克隆本仓库后，每套演练场均自带 `WALKTHROUGH.md` 跟跑剧本与纯 Python 标准库裁判脚本 `verify_case.py`：
 
 | 演练场 | 覆盖场景 | 快速运行裁判脚本 |
 | :--- | :--- | :--- |
-| [`01-tool-project`](examples/01-tool-project/WALKTHROUGH.md) | 软件/工具存量重构（浮点精度、重复 ID 冲突、负数漏校验） | `python3 examples/01-tool-project/verify_case.py` |
-| [`02-ops-automation`](examples/02-ops-automation/WALKTHROUGH.md) | 账目/订单高精度对账、行序保护与口水 SOP 瘦身 | `python3 examples/02-ops-automation/verify_case.py --self-check` |
-| [`03-server-ops-safe`](examples/03-server-ops-safe/WALKTHROUGH.md) | 云服务器容器安全审计（拦公网端口、明文密钥、缺探针与回滚） | `python3 examples/03-server-ops-safe/verify_case.py` |
-| [`04-privacy-vault-archive`](examples/04-privacy-vault-archive/WALKTHROUGH.md) | 高敏私密与文档归档（原件只读、MD5=0、0 字节=0、`UNVERIFIED`） | `python3 examples/04-privacy-vault-archive/verify_case.py --self-check` |
-| [`05-ppt-and-outreach-draft`](examples/05-ppt-and-outreach-draft/WALKTHROUGH.md) | 专业 PPT 大纲与对外业务草稿（数据 100% 匹配、审美留人、Draft-First） | `python3 examples/05-ppt-and-outreach-draft/verify_case.py --self-check` |
-| [`06-network-ops-safe`](examples/06-network-ops-safe/WALKTHROUGH.md) | 网络工程封存基线与防锁死（RFC 5737 虚构网段、规则顺序与正反隔离） | `python3 examples/06-network-ops-safe/verify_case.py` |
+| [`01-tool-project`](examples/01-tool-project/WALKTHROUGH.md) | 软件/工具存量重构（浮点精度、重复 ID 冲突、负数漏校验） | `python3 -B examples/01-tool-project/verify_case.py` |
+| [`02-ops-automation`](examples/02-ops-automation/WALKTHROUGH.md) | 账目/订单高精度对账、行序保护与口水 SOP 瘦身 | `python3 -B examples/02-ops-automation/verify_case.py --self-check` |
+| [`03-server-ops-safe`](examples/03-server-ops-safe/WALKTHROUGH.md) | 云服务器容器安全审计（拦公网端口、明文密钥、缺探针与回滚） | `python3 -B examples/03-server-ops-safe/verify_case.py` |
+| [`04-privacy-vault-archive`](examples/04-privacy-vault-archive/WALKTHROUGH.md) | 高敏私密与文档归档（原件只读、MD5=0、0 字节=0、`UNVERIFIED`） | `python3 -B examples/04-privacy-vault-archive/verify_case.py --self-check` |
+| [`05-ppt-and-outreach-draft`](examples/05-ppt-and-outreach-draft/WALKTHROUGH.md) | 专业 PPT 大纲与对外业务草稿（数据 100% 匹配、审美留人、Draft-First） | `python3 -B examples/05-ppt-and-outreach-draft/verify_case.py --self-check` |
+| [`06-network-ops-safe`](examples/06-network-ops-safe/WALKTHROUGH.md) | 网络工程封存基线与防锁死（RFC 5737 虚构网段、规则顺序与正反隔离） | `python3 -B examples/06-network-ops-safe/verify_case.py` |
+| [`07-legacy-ledger-governance`](examples/07-legacy-ledger-governance/WALKTHROUGH.md) | 星海贸易存量台账全链路治理（配保姆级指南：切窗口、软探针、埋雷 L2、死链清零） | `python3 -B examples/07-legacy-ledger-governance/verify_case.py --self-check` |
 
 ---
 
 ## 本地校验与自测
 
 ```bash
-python3 scripts/validate.py
-python3 -m unittest discover -s scripts -p 'test_*.py' -v
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 # 若本机装有 Antigravity CLI，可再执行官方严格校验：
 agy plugin validate --strict .
 ```

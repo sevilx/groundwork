@@ -7,6 +7,22 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- **新手保姆级端到端实战指南（`docs/END_TO_END_GUIDE.md`）**：以 100% 虚构脱敏「星海贸易存量台账治理」为主线，完整提供 0→7 步窗口切换策略、原件 SHA256 指纹留底、每轮固定 6 栏新手模板（含无背景软探针与 L2 埋雷验真法）、5 大避坑 FAQ 与 4 类常见项目速换表。
+- **第 7 套可运行演练场（`examples/07-legacy-ledger-governance/`）**：配套端到端指南，内置 `STATUS.md`、`DECISIONS_bloated.md`（含 `legacy_docs/` 死链）、只读原件 `data/ledger_sample.csv`、含 `parents[2]` 越界与静默 `EXIT=0` 暗雷的 `tools/generate_report.py`、15 分钟跟跑剧本与纯标准库裁判脚本 `verify_case.py`。
+- **事件监听防抖参数（`--settle-seconds`）**：`resources/automations/watch_inbox.py` 默认防抖 5 秒等待文件体积稳定后再触发 Agent，避免大文件上传半截误触发。
+
+### Improved
+- **防对话黑话持久化（`/gw-align`）**：严禁将 `1A / 2B / 选项3` 等临时会话代号写入 `.groundwork/state.md` 或 `decisions.md`，必须展开为自解释业务语义。
+- **临时样板标注与高敏目录权限（`/gw-pilot`）**：`/tmp` 临时验证命令须显式标注 `(临时样板，验收后转正或移除)`；高敏私密项目系统临时目录默认 `chmod 700`。
+- **红灯防弱化与只读零字节码（`/gw-verify`）**：主会话转述 `gw-verifier` 结果首行必须原样置顶保留 `总评：通过 / 不通过 / 待补证`；Python 只读验收命令默认附加 `PYTHONDONTWRITEBYTECODE=1 python3 -B` 防刷新 `__pycache__`。
+- **行号实证防偏移（`rules/groundwork-state.md`）**：引用具体文件行号须取自只读工具实测输出（如 `grep -n` / `nl`），严禁凭记忆估算。
+- **技能预览模板语法门禁（`save-skill.md`）**：无论预览稿还是落盘文件均须保留完整首尾 `---` YAML Frontmatter 分隔符。
+- **安全钩子补齐 `*.env` 写入拦截（`guard_example.py`）**：`write_file` / `edit_file` 分支补齐拦截 `secret.env`、`prod.env` 等后缀命名（放行 `.env.example` / `*.env.example`）。
+- **监听状态目录隔离与无 Git 替代方案（`watch_inbox.py` & `automations/README.md`）**：默认状态目录迁至系统临时目录 `groundwork_watcher_state` 避免污染项目业务目录；为只读园丁补充无 Git 远端替代只读脚本方案。
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

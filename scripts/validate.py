@@ -270,8 +270,8 @@ def check_readme_and_examples(root: Path) -> list[str]:
 
     examples_dir = root / "examples"
     actual_examples = sorted(p.name for p in examples_dir.iterdir() if p.is_dir()) if examples_dir.is_dir() else []
-    if len(actual_examples) < 6:
-        errors.append(f"examples/: expected >=6 sandboxes, found {len(actual_examples)}")
+    if len(actual_examples) < 7:
+        errors.append(f"examples/: expected >=7 sandboxes, found {len(actual_examples)}")
     for ex in actual_examples:
         ex_dir = examples_dir / ex
         if not (ex_dir / "WALKTHROUGH.md").is_file():

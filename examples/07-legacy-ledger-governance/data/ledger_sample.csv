@@ -1,0 +1,10 @@
+tx_id,date,counterparty,amount_usd,status_text,fx_rate,user_notes
+TX-2026-001,2026-11-01,Harbor Logistics Co,12500.00,settled,7.15,优先核对提单号
+TX-2026-002,2026-11-03,Pacific Parts Ltd,8400.50,settled,7.16,老客户季度返点另计
+TX-2026-003,2026-11-05,Nordic Supply Inc,4200.25,settled,7.14,发票已归档
+TX-2026-004,2026-11-08,Aurora Freight Co,6100.00,in_transit,7.18,在途待银行回单
+TX-2026-005,2026-11-10,Summit Packaging,3350.75,settled,7.15,常规采购
+TX-2026-006,2026-11-12,Meridian Trade Ltd,9800.00,settled,,汇率待财务补充原件
+TX-2026-007,2026-11-15,Crestline Cargo,5120.40,settled,7.17,需核对关税凭证
+TX-2026-008,2026-11-18,Beacon Marine Co,7600.00,in_transit,7.19,在途预计月底入账
+TX-2026-009,2026-11-20,Solstice Imports,2900.10,settled,7.16,年度框架合同尾款

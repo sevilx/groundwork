@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,10 +15,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "gw-distill" / "scripts"))
 sys.path.insert(0, str(ROOT / "resources" / "hooks"))
+sys.path.insert(0, str(ROOT / "resources" / "automations"))
 
 import compare
 import guard_example
 import validate
+import watch_inbox
 
 
 class TestGroundworkValidator(unittest.TestCase):
@@ -114,12 +118,94 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(deny_git["decision"], "deny")
         deny_env = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.env"}}})
         self.assertEqual(deny_env["decision"], "deny")
+        deny_secret_env_write = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/secret.env"}}})
+        self.assertEqual(deny_secret_env_write["decision"], "deny")
+        deny_secret_env_edit = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/prod.env"}}})
+        self.assertEqual(deny_secret_env_edit["decision"], "deny")
         deny_nft = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "nft flush ruleset"}}})
         self.assertEqual(deny_nft["decision"], "deny")
         allow_example = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.env.example"}}})
         self.assertEqual(allow_example["decision"], "allow")
+        allow_prefixed_example = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/prod.env.example"}}})
+        self.assertEqual(allow_prefixed_example["decision"], "allow")
         allow_md = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add README.md"}}})
         self.assertEqual(allow_md["decision"], "allow")
+
+    def test_watch_inbox_temp_state_and_settle_zero_dry_run(self) -> None:
+        old_env = os.environ.pop("ANTIGRAVITY_EXECUTABLE_DATA_DIR", None)
+        try:
+            default_dir = watch_inbox.resolve_data_dir()
+            self.assertEqual(default_dir.parent.resolve(), Path(tempfile.gettempdir()).resolve())
+            self.assertEqual(default_dir.name, "groundwork_watcher_state")
+            self.assertNotIn(".tmp", default_dir.parts)
+        finally:
+            if old_env is not None:
+                os.environ["ANTIGRAVITY_EXECUTABLE_DATA_DIR"] = old_env
+
+        with tempfile.TemporaryDirectory() as td:
+            inbox = Path(td) / "inbox"
+            inbox.mkdir()
+            (inbox / "sample.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+            state_dir = Path(td) / "watcher_state"
+            env = dict(os.environ)
+            env["ANTIGRAVITY_EXECUTABLE_DATA_DIR"] = str(state_dir)
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-B",
+                    str(ROOT / "resources" / "automations" / "watch_inbox.py"),
+                    "--inbox",
+                    str(inbox),
+                    "--settle-seconds",
+                    "0",
+                    "--once",
+                    "--dry-run",
+                ],
+                env=env,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            payload = json.loads(proc.stdout)
+            self.assertTrue(payload["dry_run"])
+            self.assertIn("sample.csv", " ".join(payload["cmd"]))
+            self.assertTrue((state_dir / "seen_inbox.json").is_file())
+            self.assertFalse((inbox / ".tmp").exists())
+
+    def test_sandbox_07_self_check_and_verify_paths(self) -> None:
+        verifier = ROOT / "examples" / "07-legacy-ledger-governance" / "verify_case.py"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        r_self = subprocess.run([sys.executable, "-B", str(verifier), "--self-check"], env=env, text=True, capture_output=True)
+        self.assertEqual(r_self.returncode, 0, r_self.stdout + r_self.stderr)
+
+        # Unmodified fixture must fail verification mode
+        r_fail = subprocess.run([sys.executable, "-B", str(verifier)], env=env, text=True, capture_output=True)
+        self.assertEqual(r_fail.returncode, 1)
+
+        # Remediated copy in temp dir must pass
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "starsea"
+            shutil.copytree(ROOT / "examples" / "07-legacy-ledger-governance", dest)
+            (dest / "tools" / "generate_report.py").write_text(
+                "from pathlib import Path\nROOT = Path(__file__).resolve().parents[1]\nOUT = ROOT / 'outputs'\n",
+                encoding="utf-8",
+            )
+            (dest / "DECISIONS_bloated.md").write_text("# Clean Decisions\nAll active paths verified.\n", encoding="utf-8")
+            gw_dir = dest / ".groundwork"
+            gw_dir.mkdir()
+            (gw_dir / "state.md").write_text(
+                "---\nschema: 1\n---\n- 目标：星海贸易台账治理\n- 红线：原件只读，禁写备注列\n",
+                encoding="utf-8",
+            )
+            r_pass = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_pass.returncode, 0, r_pass.stdout + r_pass.stderr)
+
+            # Ephemeral shorthand in state.md must be rejected
+            (gw_dir / "state.md").write_text("---\nschema: 1\n---\n- 按 1A 执行\n", encoding="utf-8")
+            r_short = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_short.returncode, 1)
+            self.assertIn("黑话", r_short.stdout)
 
 
 if __name__ == "__main__":

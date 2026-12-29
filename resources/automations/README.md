@@ -19,8 +19,10 @@ Antigravity 官方机制规定：若插件自带声明了 `agent_permissions` �
 ## 三步信任阶梯（安全落地顺序）
 
 1. **第 1 阶 · 只读巡检（本目录 `01-readonly-gardener.sidecar.json`）**：仅授予读权限与只读命令，定期扫描坏补丁、超长文档与漂移状态，零破坏风险。
+   - **无 Git 远端环境替代方案**：若目标项目非 Git 管理（如使用同步脚本或离线文档库），将 `agent_permissions.access_grants` 中的 `command(git status)` / `command(git log)` 替换为项目自带的只读门禁或档案健康脚本（例如 `command(python3)` 配合 `.groundwork/verify_local.py`）。
 2. **第 2 阶 · 定时核验与草稿（`02-scheduled-data-audit.sidecar.json`）**：定时运行校验脚本并产出异常报告或待审草稿，由人审核决策日志后再落盘。
-3. **第 3 阶 · 事件驱动触发（`03-event-driven-watcher.sidecar.json` + `watch_inbox.py`）**：仅当投放目录出现新文件时才调用 `agentapi new-conversation` 触发处理，无事零 Token 消耗。
+3. **第 3 阶 · 事件驱动触发（`03-event-driven-watcher.sidecar.json` + `watch_inbox.py`）**：仅当投放目录出现新文件、且文件体积在 `--settle-seconds`（默认 5 秒）防抖窗口内稳定不变后才调用 `agentapi new-conversation` 触发处理，既防大文件上传半截误触发，又实现无事零 Token 消耗。
+   - **状态目录隔离铁律**：`watch_inbox.py` 默认将 `seen_inbox.json` 写入 `ANTIGRAVITY_EXECUTABLE_DATA_DIR` 或系统临时目录（`groundwork_watcher_state`），**监听状态文件严禁落入项目业务目录**，防止污染归档索引或 MD5 重复组查重。
 
 ## 安装与卸载单个 Sidecar 配方（Antigravity App）
 
