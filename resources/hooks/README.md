@@ -52,6 +52,12 @@
 
 其中 `central_bridge.py` 检测本机是否存在目标中央守卫脚本：存在即委托执行，在无中央脚本的另一操作系统（如 Windows 本地端）上静默返回 `{"decision": "allow"}` 或走本地精简兜底，做到跨 OS 零报错解耦。
 
+### Windows 解释器兼容提示（避坑）
+
+`hooks.template.json` 默认使用 `"command": "python3 ./scripts/..."`，在 Linux / macOS 下开箱即用，但部分 Windows 桌面端默认没有 `python3` 可执行文件，或会被 Microsoft Store 的应用执行别名占位拦截导致钩子在进入脚本前即启动失败：
+- **推荐做法**：在 Windows「设置 → 应用 → 高级应用设置 → 应用执行别名」中关闭 `python3.exe` 商店占位，并确认 `python3 --version` 可在终端正常返回；
+- **或按团队环境替换命令前缀**：将 `.agents/hooks.json` 中的 `python3` 改为 Windows Python 启动器 `py -3 ./scripts/...`，或在统一使用 `uv` 的团队中改为 `uv run --no-project python ./scripts/...`（守卫脚本本身保持 100% 纯标准库零依赖）。
+
 ## 卸载方式
 
 直接删除项目内的 `.agents/hooks.json` 与 `.agents/scripts/guard_example.py` 即可，不影响任何业务代码。

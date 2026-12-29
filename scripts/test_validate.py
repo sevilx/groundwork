@@ -207,6 +207,21 @@ class TestHelpers(unittest.TestCase):
             self.assertEqual(r_short.returncode, 1)
             self.assertIn("黑话", r_short.stdout)
 
+    def test_sandbox_04_whitelist_gitignore_order(self) -> None:
+        verifier = ROOT / "examples" / "04-privacy-vault-archive" / "verify_case.py"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        with tempfile.TemporaryDirectory() as td:
+            bad_gi = Path(td) / "bad.gitignore"
+            bad_gi.write_text("*\n.groundwork/\n.groundwork/**\n!*/\n!*.md\n", encoding="utf-8")
+            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(bad_gi)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_bad.returncode, 1)
+            self.assertIn("规则顺序错误", r_bad.stdout)
+
+            good_gi = Path(td) / "good.gitignore"
+            good_gi.write_text("*\n!*/\n!*.md\n.groundwork/\n.groundwork/**\n", encoding="utf-8")
+            r_good = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(good_gi)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_good.returncode, 0, r_good.stdout + r_good.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,15 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.2.2] - 2026-12-29
+
+### Improved
+- **白名单型 `.gitignore` 规则顺序硬防线（`/gw-align`、`state-vault-ops.md`、演练场 04）**：明确 `*` + `!*/` + `!*.md` 白名单写法下，必须将 `.groundwork/` 与 `.groundwork/**` 置于所有 `!*.md` / `!*/` 之后防止反转放行；演练场 04 `verify_case.py` 新增 `--gitignore` 行序校验并补齐正反单测。
+- **接入 `.groundwork/` / `.agents/` 三联排除核查清单（`/gw-align`、`state-vault-ops.md`）**：同步核查 `.gitignore`、存量索引生成脚本排除列表与跨机同步/对外打包过滤规则，防止控制目录被扫进总表或误打入交付包。
+- **消除懒创建 `decisions.md` 死链误报（`/gw-align`、`resources/templates/decisions.md`）**：接入创建 `state.md` 时默认同步初始化 3–5 行标题空壳 `.groundwork/decisions.md`。
+- **Windows 跨 OS Hook 解释器兼容提示（`resources/hooks/README.md`）**：补充 Windows 下 `python3` PATH 别名与 Microsoft Store 占位避坑，以及 `py -3` / `uv run --no-project python` 适配方案。
+- **双端协同优雅降级范式（`README.md`、`/gw-verify`）**：补充「原生底座 + 单端插件按需挂载」模式——项目原生校验脚本双端共享，已装端调 `gw-verifier` 做 L2，未装端跑同一脚本并用平台原生只读子智能体兜底。
+
 ## [1.2.1] - 2026-12-29
 
 ### Added

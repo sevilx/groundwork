@@ -45,7 +45,8 @@ agy plugin install https://github.com/sevilx/groundwork
 agy plugin list
 ```
 
-> 同样支持在 **Antigravity App**（`Plugins > Installed`）管理、复制到项目 `.agents/plugins/groundwork/` 随 Git 团队共享（兼容 Remote Agents），或手动安装至 `~/.gemini/config/plugins/groundwork/`。
+> 同样支持在 **Antigravity App**（`Plugins > Installed`）管理、复制到项目 `.agents/plugins/groundwork/` 随 Git 团队共享（兼容 Remote Agents），或手动安装至 `~/.gemini/config/plugins/groundwork/`。  
+> **双端协同优雅降级（原生底座 + 单端插件按需挂载）**：若你在两台设备间协同且只有主工作站/云端安装了 Groundwork，可将纯标准库校验脚本沉淀在项目原生 `tools/`（或 `.groundwork/verify_*.py`）——已装端调用 `gw-verifier` 做 L2 独立验收，未装端直接运行同一脚本并用平台原生只读子智能体兜底，无需强迫所有设备同步安装插件。
 
 ### 停用与彻底卸载
 
