@@ -7,6 +7,16 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.2.3] - 2027-01-02
+
+### Improved
+- **冷归档 24 KB 边界与子目录死链复检（`no-prose.md`）**：明确 `24 KB` 是常驻热层预算，冷归档以单主题 100% 无损优先（仅单份超 `~50 KB` 时再分卷）；新增检查死链脚本是否递归（`rglob`），若仅扫顶层 `glob("*.md")` 须对新建冷归档子目录内全部 `../` 相对链接做独立复核。
+- **大文档无损下沉禁重写搬运（`no-prose.md`）**：下沉 `>15 KB` 历史段落推行「脚本按行/标题原样切片 + 路径前缀替换 + 关键标识符并集对账（退出码 `0`）」，防止大模型长输出静默丢数。
+- **决策日志纳管 `[Shared]` 作用域标签**：在 `rules/groundwork-state.md`、`skills/gw-verify/SKILL.md`、`resources/templates/decisions.md` 与 `docs/SPEC.md` 统一支持 `[Local]/[Remote]/[Automation]/[Shared]`。
+- **澄清 `[只读咨询]` 改写粒度（`rules/groundwork-state.md`）**：明确单次获批短变更可直接落盘、无需往返改写 `state.md` 的 `mode` 字段，仅跨多轮/多窗口集中施工时显式锁盘并在结项复位。
+- **手动技能路径静默指针（`rules/groundwork-state.md`）**：新增第 6 条，在保持 `disable-model-invocation: true` 零自动触发的前提下，消除项目级锁版本安装时点名 `/gw-distill` / `/gw-reframe` 的寻路弯路。
+- **跨端同步尾项提醒（`gw-verifier.md`、`skills/gw-verify/SKILL.md`）**：若 `state.md` 声明了跨端同步入口且本次存在文件变更，验收末尾自动附 1 行同步命令提示（仅提示、不代执行），单机项目零噪音。
+
 ## [1.2.2] - 2026-12-29
 
 ### Improved
