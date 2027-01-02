@@ -2,13 +2,13 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "groundwork",
   "displayName": "Groundwork",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0",
   "description": "Lean Antigravity-native project management plugin for greenfield builds, legacy maintenance, independent read-only verification, and safe automation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "用 /gw-align 对齐当前新项目或存量项目的目标、不变量与边界，并生成或链接 .groundwork/state.md",
-    "用 /gw-pilot 先用现成工具跑通一份最小可验证样板，并建立后续可复用的验证入口",
-    "用 /gw-verify 对照验收清单执行分级实物验收（里程碑或高风险变更启动 gw-verifier 独立只读复核）"
+    "用 /gw-run 对当前目录做绿道准入体检与备料，达标后走完隔离执行、防作弊硬审计、gw-verifier L2 验收与安全落盘",
+    "用 /gw-verify 对照验收清单执行分级实物验收（高风险/存量重构按 5 级确信度阶梯启动 gw-verifier 独立只读复核）"
   ],
   "author": {
     "name": "Ben",

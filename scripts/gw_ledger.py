@@ -60,6 +60,7 @@ ALLOWED_VERDICTS = {
 
 ALLOWED_CODES = {
     "ok",
+    "with_regression_test",
     "none",
     "not_ready",
     "dirty_worktree",
@@ -84,12 +85,25 @@ ALLOWED_CODES = {
     "halt_verifier",
     "budget_exceeded",
     "circuit_break",
+    "error_budget_demote",
+    "error_budget_unlock",
     "stop_contract_violation",
     "rollback",
     "prepare_failed",
     "audit_failed",
     "invalid_code",
 }
+
+DEFAULT_ERROR_BUDGET: dict[str, object] = {
+    "window_events": 20,
+    "max_revert_rate_pct": 20.0,
+    "min_lands_for_rate": 3,
+    "max_consecutive_failures": 2,
+    "recovery_green_streak": 2,
+    "require_regression_test_on_unlock": True,
+}
+
+BUDGET_INCIDENT_EVENTS = {"human_revert", "run_circuit_break", "audit_block"}
 
 ALLOWED_MODES = {"auto", "supervised", "manual", "unknown"}
 ALLOWED_DRIVERS = {"git", "local", "none", "unknown"}
@@ -358,6 +372,94 @@ def read_events(
     if limit is not None and limit >= 0:
         return events[-limit:] if limit > 0 else []
     return events
+
+
+def evaluate_error_budget(
+    project_dir: Path | str,
+    *,
+    policy: dict[str, object] | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, object]:
+    """Evaluate per-project error budget from local sanitized ledger (Halt events never penalize)."""
+    cfg = dict(DEFAULT_ERROR_BUDGET)
+    if isinstance(policy, dict) and isinstance(policy.get("error_budget"), dict):
+        cfg.update(policy["error_budget"])  # type: ignore[arg-type]
+
+    window = max(1, int(cfg["window_events"]))  # type: ignore[arg-type]
+    max_revert_rate = float(cfg["max_revert_rate_pct"])  # type: ignore[arg-type]
+    min_lands_for_rate = max(1, int(cfg["min_lands_for_rate"]))  # type: ignore[arg-type]
+    max_consec = max(1, int(cfg["max_consecutive_failures"]))  # type: ignore[arg-type]
+    recovery_streak = max(1, int(cfg["recovery_green_streak"]))  # type: ignore[arg-type]
+    require_reg_test = bool(cfg["require_regression_test_on_unlock"])
+
+    recent = read_events(project_dir=project_dir, limit=window, data_dir=data_dir)
+    lands = 0
+    reverts = 0
+    cur_inc_streak = 0
+    consecutive_breached = False
+    last_breach_idx = -1
+    last_revert_idx = -1
+
+    for idx, ev in enumerate(recent):
+        name = str(ev["event"])
+        if name == "run_land":
+            lands += 1
+            cur_inc_streak = 0
+        elif name in BUDGET_INCIDENT_EVENTS:
+            if name == "human_revert":
+                reverts += 1
+                last_revert_idx = idx
+            cur_inc_streak += 1
+            if cur_inc_streak >= max_consec:
+                consecutive_breached = True
+                last_breach_idx = max(last_breach_idx, idx)
+        # run_halt / run_start / run_supervised_ready / stop_hook_violation never penalize streak
+
+    revert_rate_pct = round((reverts / lands) * 100.0, 1) if lands > 0 else 0.0
+    rate_breached = lands >= min_lands_for_rate and revert_rate_pct > max_revert_rate
+    if rate_breached and last_revert_idx >= 0:
+        last_breach_idx = max(last_breach_idx, last_revert_idx)
+
+    reasons: list[str] = []
+    if rate_breached:
+        reasons.append("revert_rate_exceeded")
+    if consecutive_breached:
+        reasons.append("consecutive_failures_exceeded")
+
+    post_greens = 0
+    post_reg_tests = 0
+    if reasons and last_breach_idx >= 0:
+        for ev in recent[last_breach_idx + 1 :]:
+            ename = str(ev["event"])
+            if ename == "run_land":
+                post_greens += 1
+                if ev["code"] == "with_regression_test":
+                    post_reg_tests += 1
+            elif ename in BUDGET_INCIDENT_EVENTS:
+                post_greens = 0
+                post_reg_tests = 0
+
+    streak_ok = post_greens >= recovery_streak
+    reg_ok = (not require_reg_test) or (post_reg_tests >= 1)
+    unlocked_after_recovery = bool(reasons) and streak_ok and reg_ok
+    demoted = bool(reasons) and not unlocked_after_recovery
+
+    return {
+        "demoted": demoted,
+        "unlocked_after_recovery": unlocked_after_recovery,
+        "reasons": reasons if demoted else [],
+        "breached_history": reasons,
+        "window_events": len(recent),
+        "lands": lands,
+        "reverts": reverts,
+        "revert_rate_pct": revert_rate_pct,
+        "post_incident_greens": post_greens,
+        "post_incident_regression_tests": post_reg_tests,
+        "recovery_needed": {
+            "greens_remaining": max(0, recovery_streak - post_greens) if demoted else 0,
+            "regression_test_needed": (require_reg_test and post_reg_tests < 1) if demoted else False,
+        },
+    }
 
 
 def build_digest(data_dir: Path | None = None, limit_anomalies: int = 10) -> dict[str, object]:

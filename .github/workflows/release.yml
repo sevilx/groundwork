@@ -47,8 +47,10 @@ jobs:
             'plugin.json', 'hooks.json',
             'scripts/gw-session-start.mjs', 'scripts/gw-stop-check.mjs',
             'scripts/gw_protocol.py', 'scripts/gw_land.py', 'scripts/gw_ledger.py',
+            'scripts/gw_evolve.py',
             'skills/gw-run/SKILL.md', 'skills/gw-run/scripts/gw_flow.py',
             'skills/gw-run/references/autonomy-guide.md',
+            'docs/HEADLESS_CONTRACT.md', 'resources/automations/headless_run_example.py',
           ]
           missing = [r for r in required if r not in names]
           leaked = [n for n in names if n.startswith('scripts/test_')]

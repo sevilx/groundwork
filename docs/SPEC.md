@@ -16,8 +16,9 @@
    - `Adopt-Existing`：自动探测并轻量链接存量项目已有的 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；
    - **独立可用 + 柔性协同**：单装即用；环境已有领域专业技能时顶层管节奏与验收、执行交棒给专业技能；
    - **双会话模式**（`[只读咨询]` 默认 vs `[单窗口落盘]` 串行写入）+ **多端接力与共享标签**（`[Local]` / `[Remote]` / `[Automation]` / `[Shared]`）；
-   - **4 类通用实物证据** + **隐私分级 × 4 级动作可逆性（含防锁死 Lockout Hazard）** + **已封存基线不变量 & 禁区提醒** + **正反双向验收 & 长时浸泡复检** + **原件只读 & Draft-First 草稿优先**；
-   - **4 项进阶工程防线**：连续失败 2 次自动熔断记日志、财务/医疗/合同事实零编造出处锚点（缺失标 `UNVERIFIED`）、交付收尾临时产物清理提醒、`.groundwork/` Git 隐私分层策略。
+   - **4 类通用实物证据 + 5 级确信度阶梯**（高风险/存量重构锚定「唯一安全核心事实」，未实测达第 4 级命令/脚本实证不得给模糊“安全”结论）+ **隐私分级 × 4 级动作可逆性（含防锁死 Lockout Hazard）** + **已封存基线不变量 & 禁区提醒** + **正反双向验收 & 长时浸泡复检** + **原件只读 & Draft-First 草稿优先**；
+   - **v2.0 门禁驱动自治闭环**：可选 `.groundwork/policy.json`（`auto` / `supervised` / `manual`）+ 3 条客观绿道铁标准 + Git/非 Git 双驱动统一落盘回滚与零 LLM 防作弊硬审计 + 错误预算自动降级与强制补回归测解锁 + 本机 `0600` 严格白名单脱敏账本 + 跨项目摩擦聚类分级进化 + v3.0 无头调用契约；
+   - **4 项进阶工程防线**：同根因连续失败 2 次自动熔断并固定质疑共同隐含前提假设记日志、财务/医疗/合同事实零编造出处锚点（缺失标 `UNVERIFIED`）、交付收尾临时产物清理提醒、`.groundwork/` Git 隐私分层策略。
 4. **配套全生命周期文档、存量优先 Prompt 指令库与 7 套可运行演练场**：
    - `docs/INSTALL_AND_UNINSTALL.md`（全端安装/停用/卸载/热重载/升级回滚/残留清理）；
    - `docs/END_TO_END_GUIDE.md`（新手保姆级 0→7 步端到端实战指南）与 `docs/CASE_MULTI_WINDOW_OPS.md`（多模块存量运维中枢两阶段 6 窗口实战实录）；
@@ -61,14 +62,14 @@ flowchart LR
 ## 3. 核心目录与模块边界
 
 - `plugin.json` & `assets/logo.svg`：Antigravity 官方 v1 Schema 插件清单与 1:1 矢量图标。
-- `skills/gw-{align,reframe,pilot,untangle,verify,distill,run}/`：7 个通用技能（每份 `SKILL.md` 均含退场条件与双场景可复制提示词；重分支下沉至 `references/`；`gw-distill/scripts/compare.py` 为分数核算脚本，`gw-run/scripts/gw_flow.py` 为内容固定的静态参数化自治工作流脚本，支持 `Args` 接参、`with_budget` 封顶、Halt/Fail 熔断回滚与 IDE 扩展 `invoke_subagent` 降级）。
-- `agents/gw-verifier.md`：独立只读验收子智能体（`commandExecutionPolicy: sandbox`、`inheritMcp: false`、`inheritCustomizations: false`，仅 `read_file` / `run_command` / `manage_task` / `send_message`）。
+- `skills/gw-{align,reframe,pilot,untangle,verify,distill,run}/`：7 个通用技能（每份 `SKILL.md` 均含退场条件与双场景可复制提示词；重分支下沉至 `references/`；`gw-pilot` 强化绿道标准 ① 验真脚手架 4 条纪律；`gw-distill/scripts/compare.py` 为分数核算脚本，`gw-run/scripts/gw_flow.py` 为内容固定的静态参数化自治工作流脚本，支持 `Args` 接参、`with_budget` 封顶、Halt/Fail 熔断回滚与质疑共同前提归因及 IDE 扩展 `invoke_subagent` 降级）。
+- `agents/gw-verifier.md`：独立只读验收子智能体（`commandExecutionPolicy: sandbox`、`inheritMcp: false`、`inheritCustomizations: false`，仅 `read_file` / `run_command` / `manage_task` / `send_message`，内置唯一安全核心事实与 5 级确信度阶梯）。
 - `rules/groundwork-state.md`：`trigger: glob`（`.groundwork/state.md, **/.groundwork/state.md`），≤20 行条件纪律。
 - `hooks.json` & `scripts/gw-{session-start,stop-check}.mjs`：跨平台零依赖纯 Node ESM 条件状态钩子（O(1) 顶层检查不扫全盘，非 Groundwork 目录毫秒级静默放行、零临时文件且不拦截工具调用；已接入项目负责单仓及 Monorepo 多工作区冷启动提醒、按路径独立防覆盖基线快照，以及 4 重防误伤护栏下的 `state.md` 硬契约快检）。
 - `resources/{templates,hooks,automations}/`：双形态状态模板、决策日志模板、便携+可选中央委托安全钩子、3 套长期后台自动化配方。
 - `examples/01`–`07`：7 套 100% 脱敏可运行演练场（软件研发重构、账目对账与 SOP 瘦身、云服务器安全运维、高敏私密档案归档、专业 PPT 与对外草稿、网络工程封存基线与防锁死变更、存量台账全链路治理）。
-- `docs/`：`SPEC.md`、`INSTALL_AND_UNINSTALL.md`、`END_TO_END_GUIDE.md`、`CASE_MULTI_WINDOW_OPS.md`、`PROMPT_PLAYBOOK.md`、`SCENARIOS.md`、`EVOLUTION.md`。
-- `scripts/{validate.py,test_validate.py,test_v2_engine.py,sync_to_project.py,gw_protocol.py,gw_land.py,gw_ledger.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器（含插件总定制预算守卫）、v2.0 自治协议与备料快照（`gw_protocol.py`）、Git/非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`gw_land.py`）、本机 0600 严格白名单脱敏账本与一屏摘要（`gw_ledger.py`）、反向破坏与隐私穿透测试、项目镜像同步与多仓只读版本巡检脚本、跨平台条件钩子与 Node 单测，以及 Linux + Windows 双系统 GitHub Actions CI/Release。
+- `docs/`：`SPEC.md`、`HEADLESS_CONTRACT.md`、`INSTALL_AND_UNINSTALL.md`、`END_TO_END_GUIDE.md`、`CASE_MULTI_WINDOW_OPS.md`、`PROMPT_PLAYBOOK.md`、`SCENARIOS.md`、`EVOLUTION.md`。
+- `scripts/{validate.py,test_validate.py,test_v2_engine.py,sync_to_project.py,gw_protocol.py,gw_land.py,gw_ledger.py,gw_evolve.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器（含插件总定制预算守卫）、v2.0 自治协议与错误预算自动降级（`gw_protocol.py`）、Git/非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`gw_land.py`）、本机 0600 严格白名单脱敏账本与一屏摘要（`gw_ledger.py`）、跨项目摩擦聚类与分级进化引擎（`gw_evolve.py`）、反向破坏与隐私穿透测试、项目镜像同步与多仓只读版本巡检脚本、跨平台条件钩子与 Node 单测，以及 Linux + Windows 双系统 GitHub Actions CI/Release。
 
 ---
 

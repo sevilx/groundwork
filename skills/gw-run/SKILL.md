@@ -20,9 +20,9 @@ disable-model-invocation: true
      - `task`（必填，清晰任务目标与验收口径）
      - `project_dir`（必填，目标项目根目录）
      - `plugin_root`（必填，Groundwork 插件根目录）
-     - `commit_message`（可选）、`max_tokens`（默认 `250000`）、`max_agents`（默认 `5`）、`max_seconds`（默认 `600`）、`intent`（`"green"` 或 `"red"`）、`allow_remote`（默认 `false`）
-   - `gw_flow.py` 自动串联：**备料准入 → `gw_land.py prepare` 加锁/快照/原件指纹留底 → `with_budget` 封顶下执行（隔离上下文 `workspace="inherit"`）→ `gw_land.py audit` 防作弊硬审计 + 项目 `verify_commands` → `gw-verifier` L2 洁净室验收 → 自动落盘（`auto` 0 确认 3 行收据）或保留干净分支/草稿（`supervised` 批处理放行）**。
-   - **Halt vs Fail 自动熔断**：网络/限流/预算中断记 `Halt`（不计业务失败，干净回滚）；仅同根因/同 `item_id` 业务真败 `Fail` 允许定向返工 1 次，连续 2 次失败自动回滚快照、附 3 行只读归因写入 `.groundwork/decisions.md` 并停机唤醒人。
+     - `commit_message`（可选）、`max_tokens`（默认 `2000000`，含多轮 `cache_read_tokens`）、`max_agents`（默认 `5`）、`max_seconds`（默认 `600`）、`intent`（`"green"` 或 `"red"`）、`allow_remote`（默认 `false`）
+   - `gw_flow.py` 自动串联：**备料准入与错误预算评估 → `gw_land.py prepare` 加锁/快照/原件指纹留底 → `with_budget` 封顶下执行（隔离上下文 `workspace="inherit"`）→ `gw_land.py audit` 防作弊硬审计 + 项目 `verify_commands` → `gw-verifier` L2 洁净室验收 → 按 `effective_mode` 自动落盘（`auto` 0 确认 3 行收据）或保留干净分支/草稿（`supervised` 或错误预算自动降级态）**。
+   - **Halt vs Fail 自动熔断与错误预算降级**：网络/限流/预算中断记 `Halt`（不计业务失败且不扣错误预算，干净回滚）；同根因/同 `item_id` 业务真败连败 2 次自动回滚快照、附 3 行只读归因写入 `.groundwork/decisions.md` 并停机唤醒人；项目近期回滚率超限或连续故障时自动降级为 `supervised`（不篡改 `policy.json`），须补齐回归测试并连续绿灯后自动解锁 `auto`。
 3. **跨端降级（IDE 扩展无 `run_workflow` 工具时）**：
    - 若当前宿主无 `run_workflow` 工具，按同一确定性契约退化为串行调用：
      1. 宿主机先跑 `python3 -B <plugin_root>/scripts/gw_protocol.py mise <project_dir>` 与 `gw_land.py prepare <project_dir>`；

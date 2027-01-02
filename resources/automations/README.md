@@ -29,3 +29,8 @@ Antigravity 官方机制规定：若插件自带声明了 `agent_permissions` �
 - **最简方式**：在 Antigravity App 对话框直接输入 `/automation`，参考对应 JSON 里的 Cron 与提示词让 Agent 引导生成并录制最小权限。
 - **手动方式**：将目标 `*.sidecar.json` 复制为 `~/.gemini/config/sidecars/<你的任务ID>/sidecar.json`（若用事件监听，连同 `watch_inbox.py` 一起复制），在 App 左侧 **Automations** 审核权限并开启。
 - **彻底卸载**：在 **Automations** 中停用，并删除 `~/.gemini/config/sidecars/<你的任务ID>/` 目录即可。
+
+## v3.0 无头调度参考实现（CLI / Cron / 自主小机器人）
+
+- 协议契约与退出码语义表见 [docs/HEADLESS_CONTRACT.md](../../docs/HEADLESS_CONTRACT.md)；
+- 可直接运行的纯标准库无头参考脚手架见本目录 `headless_run_example.py`（支持 `--check-only` 只读体检与 `--worker-cmd` 受控执行）。

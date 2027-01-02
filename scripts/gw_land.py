@@ -915,9 +915,12 @@ def land(
         run_state["commit_sha"] = commit_sha
     _save_run_state(root, run_id, run_state)
 
+    has_regression_test = any(bool(TEST_FILE_RE.search(rel)) for rel in changed_files)
+    land_code = "with_regression_test" if has_regression_test else "ok"
+
     gw_ledger.record_event(
         "run_land",
-        code="ok",
+        code=land_code,
         verdict="PASS",
         mode=str(policy["mode"]),
         driver=driver,
@@ -929,6 +932,7 @@ def land(
         "run_id": run_id,
         "driver": driver,
         "changed_files": changed_files,
+        "has_regression_test": has_regression_test,
         "commit_sha": commit_sha,
         "remote_pushed": remote_pushed,
     }

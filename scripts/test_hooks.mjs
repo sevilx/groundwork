@@ -23,12 +23,13 @@ const SNAPSHOT_DIR = path.join(os.tmpdir(), "groundwork-hook-state");
 
 function runHook(scriptPath, rawInput, extraEnv = undefined) {
   const input = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput);
+  const env = { ...process.env, GROUNDWORK_TELEMETRY: "0", ...(extraEnv || {}) };
   const res = spawnSync(process.execPath, [scriptPath], {
     cwd: REPO_ROOT,
     input,
     encoding: "utf8",
     timeout: 10000,
-    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
+    env,
   });
   assert.equal(res.error, undefined, `hook spawn failed: ${res.error}`);
   assert.equal(res.status, 0, `expected exit 0, got ${res.status}, stderr=${res.stderr}`);

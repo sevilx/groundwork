@@ -44,6 +44,8 @@ DEFAULT_LANDING: dict[str, object] = {
     "allow_delete": False,
 }
 
+DEFAULT_ERROR_BUDGET: dict[str, object] = dict(gw_ledger.DEFAULT_ERROR_BUDGET)
+
 SCHEMA_STATE_RE = re.compile(r"^\s*schema:\s*1(?:\s*(?:#.*))?$", re.M)
 
 
@@ -151,6 +153,7 @@ def load_policy(project_dir: Path | str) -> dict[str, object]:
         "verify_commands": [],
         "draft_markers": [],
         "landing": dict(DEFAULT_LANDING),
+        "error_budget": dict(DEFAULT_ERROR_BUDGET),
         "telemetry": True,
         "validation_errors": [],
     }
@@ -223,6 +226,32 @@ def load_policy(project_dir: Path | str) -> dict[str, object]:
                     else:
                         landing[int_key] = v
 
+    error_budget = dict(DEFAULT_ERROR_BUDGET)
+    raw_budget = raw.get("error_budget")
+    if raw_budget is not None:
+        if not isinstance(raw_budget, dict):
+            errors.append("error_budget 必须是 JSON 对象")
+        else:
+            for int_key in ("window_events", "min_lands_for_rate", "max_consecutive_failures", "recovery_green_streak"):
+                if int_key in raw_budget:
+                    v = raw_budget[int_key]
+                    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+                        errors.append(f"error_budget.{int_key} 必须是正整数，当前为 {v!r}")
+                    else:
+                        error_budget[int_key] = v
+            if "max_revert_rate_pct" in raw_budget:
+                rv = raw_budget["max_revert_rate_pct"]
+                if isinstance(rv, bool) or not isinstance(rv, (int, float)) or rv < 0 or rv > 100:
+                    errors.append(f"error_budget.max_revert_rate_pct 必须在 0..100 之间，当前为 {rv!r}")
+                else:
+                    error_budget["max_revert_rate_pct"] = float(rv)
+            if "require_regression_test_on_unlock" in raw_budget:
+                bv = raw_budget["require_regression_test_on_unlock"]
+                if not isinstance(bv, bool):
+                    errors.append("error_budget.require_regression_test_on_unlock 必须是布尔值")
+                else:
+                    error_budget["require_regression_test_on_unlock"] = bv
+
     effective_red = _unique_str_list(list(BUILTIN_PROTECTED_PATHS) + user_red_paths)
 
     result.update(
@@ -235,6 +264,7 @@ def load_policy(project_dir: Path | str) -> dict[str, object]:
             "verify_commands": verify_cmds,
             "draft_markers": draft_markers,
             "landing": landing,
+            "error_budget": error_budget,
             "telemetry": telemetry,
             "validation_errors": errors,
         }
@@ -370,14 +400,19 @@ def check_readiness(project_dir: Path | str, plugin_root: Path | None = None) ->
     std3_ok = len(std3_reasons) == 0
     missing.extend(std3_reasons)
 
+    budget = gw_ledger.evaluate_error_budget(root, policy=policy)
+    effective_mode = "supervised" if (mode == "auto" and bool(budget["demoted"])) else mode
+
     ready = std1_ok and std2_ok and std3_ok and not val_errors
     return {
         "schema": 1,
         "has_policy": has_policy,
         "mode": mode,
+        "effective_mode": effective_mode,
         "driver": driver,
         "ready": ready,
-        "green_lane_active": ready and mode == "auto",
+        "green_lane_active": ready and effective_mode == "auto",
+        "error_budget": budget,
         "checks": {
             "deterministic_verification": {"ok": std1_ok, "reasons": std1_reasons},
             "rollback_driver": {"ok": std2_ok, "driver": driver, "note": driver_note, "reasons": std2_reasons},
@@ -421,6 +456,8 @@ def build_mise(project_dir: Path | str, plugin_root: Path | None = None, recent_
         **state_info,
         "has_policy": policy["has_policy"],
         "mode": policy["mode"],
+        "effective_mode": readiness["effective_mode"],
+        "error_budget": readiness["error_budget"],
         "driver": readiness["driver"],
         "readiness": readiness,
         "green_paths": policy["green_paths"],

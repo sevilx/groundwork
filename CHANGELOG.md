@@ -7,18 +7,22 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增原生组件、参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
-## [2.0.0-alpha.1] - 2027-01-02
+## [2.0.0] - 2027-01-02
 
 ### Added
-- **自治协议、3 条绿道准入体检与脱敏 `mise` 备料快照（`scripts/gw_protocol.py`）**：支持完全可选的 `.groundwork/policy.json`（`schema: 1`，`auto` / `supervised` / `manual` 三档模式，无此文件时 100% 向后兼容 `supervised`），内置强制合并受保护裁判区（`.groundwork/policy.json`、`.groundwork/verify_*.py`、`.agents/hooks.json`、`.github/workflows/**`），提供 `check-readiness` 客观体检与零业务原文的 `mise` 快照。
-- **Git / 非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`scripts/gw_land.py`）**：统一提供 `prepare` / `audit` / `land` / `rollback` 四接口；非 Git 目录内置 `.groundwork/.lock` 互斥锁（PID + TTL 防死锁）与 `<=50MB` 目标级前置快照；零 LLM 确定性 `audit` 硬拦截受保护裁判区篡改、不可变原件 SHA-256 字节偏移、测试新增 `skip`/断言净减洗白、草稿标记缺失、未授权删除与越界爆炸半径，并支持自动/一键回滚。
-- **全场景门禁自治单入口技能 `/gw-run`（`skills/gw-run/`）**：新增 `SKILL.md`（`disable-model-invocation: true`）、内容固定的静态参数化脚本 `scripts/gw_flow.py`（通过 `Args` 接参避免重复弹窗，内含 `with_budget` 封顶、Halt vs Fail 区分、同根因连败 2 次自动熔断回滚并附 3 行只读归因写入 `.groundwork/decisions.md`、IDE 扩展 `invoke_subagent` 降级）与 `references/autonomy-guide.md`。
-- **本机 0600 严格白名单脱敏账本与一屏摘要（`scripts/gw_ledger.py`）**：存储于 `~/.gemini/config/groundwork-data/ledger.jsonl`（支持 `GROUNDWORK_DATA_DIR` 覆盖与 `GROUNDWORK_TELEMETRY=0` / 项目 `telemetry: false` 一键关闭），仅保留 9 个严格校验白名单字段与本地随机盐 `project_hash`，任何 I/O 异常静默降级永不阻塞主业务；`digest` 折叠绿道数与回滚率、置顶红道/熔断/待批异常。
-- **全套 v2.0 正反与隐私穿透测试（`scripts/test_v2_engine.py`）**：覆盖准入体检、`mise` 脱敏、5 类防作弊攻击自动回滚、Git 与非 Git 双端落盘回滚/锁冲突/超 50MB 拒覆写、隐私穿透与只读目录 I/O 容错、`gw_flow.py` 编排闭环（auto/supervised/manual/Halt/circuit-break）。
+- **自治协议、3 条绿道准入体检与脱敏 `mise` 备料快照（`scripts/gw_protocol.py`）**：支持完全可选的 `.groundwork/policy.json`（`schema: 1`，`auto` / `supervised` / `manual` 三档模式，无此文件 100% 向后兼容 v1.x `supervised`），始终强制合并内置受保护裁判区（`.groundwork/policy.json`、`.groundwork/verify_*.py`、`.agents/hooks.json`、`.github/workflows/**`），提供 `check-readiness` 3 条绿道准入铁标准核验与零原文 `mise` 快照。
+- **Git / 非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`scripts/gw_land.py`）**：统一提供 `prepare` / `audit` / `land` / `rollback` 四接口；非 Git 目录内置 `.groundwork/.lock`（PID + TTL 防死锁）与 `<=50MB` 目标级前置快照；零 LLM `audit` 硬拦截受保护裁判区篡改、不可变原件 SHA-256 字节偏移、测试新增 `skip`/断言净减洗白、草稿标记缺失、未授权删除与越界爆炸半径，并支持自动/一键回滚。
+- **全场景门禁自治单入口技能 `/gw-run`（`skills/gw-run/`）**：新增唯一顶层单入口 `SKILL.md`（`disable-model-invocation: true`，含 IDE 扩展 `invoke_subagent` 串行降级指引）、内容固定的静态参数化脚本 `scripts/gw_flow.py`（通过 `Args` 接参避免重复弹窗，默认 `max_tokens=2_000_000` 适配含缓存总 Token，具备 `with_budget` 封顶、Halt vs Fail 区分、同根因连败 2 次自动熔断回滚并附含「共同前提质疑」的 3 行只读归因写入 `.groundwork/decisions.md`）与 `references/autonomy-guide.md`。
+- **本机 0600 严格白名单脱敏账本、错误预算自降级与一屏摘要（`scripts/gw_ledger.py`）**：存储于 `~/.gemini/config/groundwork-data/ledger.jsonl`（支持 `GROUNDWORK_DATA_DIR` 覆盖与 `GROUNDWORK_TELEMETRY=0` / 项目 `telemetry: false` 一键关闭），仅保留 9 个严格封闭枚举/正则白名单字段与本地随机盐 `project_hash`，I/O 异常静默降级永不阻塞业务；内置 `evaluate_error_budget` 自动降级（超限不篡改 `policy.json`，输出 `effective_mode: "supervised"`，`run_halt` 永不扣预算，须连续绿灯且含至少 1 次带回归测试落盘才自动解锁 `auto`）与 `digest` 一屏摘要。
+- **跨项目脱敏摩擦聚类与分级静默自进化引擎（`scripts/gw_evolve.py` + 归并入 `/gw-distill` 动作 E）**：绝不新增顶层技能；`cluster` 仅聚合脱敏 `(event, code)` 摩擦并分红绿道建议；`promote` 对安全红线、钩子、验收专家、核心审计脚本与发版清单等红道路径硬阻断，仅绿道补测/参考文档变更在隔离副本全绿验通后热更新本机插件并留 `rollback-plugin` 回滚快照。
+- **面向 v3.0 自主小机器人 / Task / Cron 的无头调用契约与脚手架（`docs/HEADLESS_CONTRACT.md`、`resources/automations/headless_run_example.py`）**：固化协议底座与调度大脑解耦的 5 阶段 JSON 状态机、CLI 退出码表与可运行纯标准库无头参考脚本。
+- **全套 v2.0 正反与隐私穿透测试（`scripts/test_v2_engine.py`）**：完整覆盖协议体检、5 类防作弊攻击自动回滚、Git/非 Git 双端落盘回滚与锁冲突/超上限拒覆写、隐私穿透与只读 I/O 容错、错误预算降级与打断重置、分级自进化隔离验通与回滚、无头调度器与 `gw_flow.py` 编排闭环（并已完成 Git 仓 + 非 Git 财务草稿双端真机自举验证）。
 
 ### Improved
-- **Stop 钩子静默白名单埋点（`scripts/gw-stop-check.mjs`、`scripts/test_hooks.mjs`）**：仅在 `state.md` 硬契约违规拦截时静默追加 1 行严格白名单事件至本机账本（绝不新增顶层 `PostToolUse` 钩子，I/O 异常静默放行）。
-- **校验器总定制预算守卫与发版打包清单核验（`scripts/validate.py`、`scripts/sync_to_project.py`、`.github/workflows/release.yml`）**：`validate.py` 新增 `customization-budget` 检查（限制全部技能 description/body 与总预载字节）并支持 SemVer 预发布版本；`release.yml` 打包后自动校验全部 v2 运行时脚本存在且 `scripts/test_*` 零泄露。
+- **证据确信度 5 级阶梯与质疑共同前提（`skills/gw-verify/SKILL.md`、`agents/gw-verifier.md`、`skills/gw-untangle/SKILL.md`、`skills/gw-run/scripts/gw_flow.py`）**：为高风险/存量重构 L2 验收补齐「唯一安全核心事实 + 5 级确信度阶梯（1.仅口述 → 5.真实环境复现）」，未达第 4 级命令/脚本实证不得给模糊“安全”结论；连续 2 次同根因失败熔断固定追问前两次失败共同隐含的前提假设是否不成立。
+- **强化 `/gw-pilot` 绿道准入标准 ① 验真脚手架纪律（`skills/gw-pilot/SKILL.md`）**：增补先只读采访、验真脚本自带前置自检、清理临时目录后复查产物仍在、未端到端亲跑通过不算解锁标准 ① 四条通用纪律。
+- **Stop 钩子静默白名单埋点与单测隔离（`scripts/gw-stop-check.mjs`、`scripts/test_hooks.mjs`）**：违规拦截时静默追加 1 行严格白名单事件（绝不新增顶层 `PostToolUse`）；`test_hooks.mjs` 默认关闭遥测杜绝污染本机真实账本。
+- **校验器总定制预算守卫与发版打包清单核验（`scripts/validate.py`、`scripts/sync_to_project.py`、`.github/workflows/release.yml`、`plugin.json`、`README.md`、`docs/SPEC.md`）**：`validate.py` 新增 `customization-budget` 守卫并支持 SemVer 预发布校验；`release.yml` 打包后自动校验全部 v2.0 运行时脚本/文档存在且 `scripts/test_*` 零泄露；`plugin.json` 与 `README.md` 完成 2.0.0 门面与流程图收口。
 
 ## [1.5.0] - 2027-01-02
 

@@ -41,9 +41,10 @@ DIAGNOSIS_SCHEMA = {
     "properties": {
         "category": {"type": "string", "enum": ["任务过大", "规格模糊", "缺依赖"]},
         "root_cause": {"type": "string"},
+        "shared_premise": {"type": "string"},
         "next_step": {"type": "string"},
     },
-    "required": ["category", "root_cause", "next_step"],
+    "required": ["category", "root_cause", "shared_premise", "next_step"],
 }
 
 HARD_TAMPER_CODES = {"tamper_protected", "fingerprint_drift", "red_path"}
@@ -167,9 +168,9 @@ def _append_circuit_break_decision(
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     entry = (
         f"\n## {ts} [Automation] 熔断停机 ({run_id})\n"
-        f"- 归类：{diagnosis.get('category', '规格模糊')}\n"
-        f"- 根因：{diagnosis.get('root_cause', root_cause_key)}\n"
-        f"- 建议：{diagnosis.get('next_step', '请人工核查规格与依赖后重新触发 /gw-run')}\n"
+        f"- 归类与根因：[{diagnosis.get('category', '规格模糊')}] {diagnosis.get('root_cause', root_cause_key)}\n"
+        f"- 共同前提质疑：{diagnosis.get('shared_premise', '前两次失败共同隐含的前提假设未经证伪，需人工核查是否本身不成立')}\n"
+        f"- 建议：{diagnosis.get('next_step', '请人工核查规格、前提假设与依赖后重新触发 /gw-run')}\n"
     )
     if not decisions_path.exists():
         decisions_path.write_text("# Groundwork 决策与熔断日志\n" + entry, encoding="utf-8")
@@ -219,7 +220,7 @@ async def run_gw_flow(
 
     intent = str(flow_args.get("intent") or "green").strip().lower()
     model_tier = str(flow_args.get("model") or "inherit").strip()
-    max_tokens = int(flow_args.get("max_tokens") or 250_000)
+    max_tokens = int(flow_args.get("max_tokens") or 2_000_000)
     max_agents = int(flow_args.get("max_agents") or 5)
     max_seconds = int(flow_args.get("max_seconds") or 600)
     allow_remote = bool(flow_args.get("allow_remote", False))
@@ -231,11 +232,19 @@ async def run_gw_flow(
     if not mise or "readiness" not in mise:
         return {"status": "handoff_human", "reason": f"无法生成备料快照: {mise_err or 'mise failed'}"}
 
-    mode = str(mise.get("mode", "supervised"))
+    configured_mode = str(mise.get("mode", "supervised"))
+    mode = str(mise.get("effective_mode") or configured_mode)
+    error_budget = mise.get("error_budget") if isinstance(mise.get("error_budget"), dict) else {}
     driver = str(mise.get("driver", "local"))
     readiness = mise["readiness"]
     assert isinstance(readiness, dict)
     ready = bool(readiness.get("ready", False))
+
+    if configured_mode == "auto" and mode == "supervised" and error_budget.get("demoted"):
+        log_fn(
+            f"[ERROR BUDGET DEMOTION] 自动降级为 supervised（原因={error_budget.get('reasons')}, "
+            f"解锁条件={error_budget.get('recovery_needed')}）；policy.json 原文未改。"
+        )
 
     if intent == "red" or mode == "manual" or not ready:
         missing = readiness.get("missing", [])
@@ -288,6 +297,7 @@ async def run_gw_flow(
         same_cause_counts: dict[str, int] = {}
         rework_feedback = ""
         retry_num = 0
+        max_total_retries = 2
 
         while True:
             phase_fn(f"Execute (attempt {retry_num + 1})")
@@ -298,6 +308,8 @@ async def run_gw_flow(
                 f"硬红线：严禁触碰 protected_paths / immutable_fingerprints；严禁删减测试断言或添加 skip；"
                 f"如配置了 draft_markers 必须完整保留。\n"
             )
+            if error_budget.get("demoted") and error_budget.get("recovery_needed", {}).get("regression_test_needed"):
+                exec_prompt += "错误预算恢复提示：本次变更请顺手补齐至少 1 条针对根因的回归测试用例。\n"
             if rework_feedback:
                 exec_prompt += f"\n定向返工指令（仅修复此根因，勿扩大范围）：\n{rework_feedback}\n"
 
@@ -317,7 +329,7 @@ async def run_gw_flow(
                     return {"outcome": "halt", "code": "halt_transient", "reason": str(exc), "retry": retry_num}
                 cause_key = f"exec_exception:{type(exc).__name__}"
                 same_cause_counts[cause_key] = same_cause_counts.get(cause_key, 0) + 1
-                if same_cause_counts[cause_key] >= 2 or retry_num >= 1:
+                if same_cause_counts[cause_key] >= 2 or retry_num >= max_total_retries:
                     return {
                         "outcome": "circuit_break",
                         "root_cause_key": cause_key,
@@ -358,7 +370,7 @@ async def run_gw_flow(
                     }
                 cause_key = f"audit:{primary_code}"
                 same_cause_counts[cause_key] = same_cause_counts.get(cause_key, 0) + 1
-                if same_cause_counts[cause_key] >= 2 or retry_num >= 1:
+                if same_cause_counts[cause_key] >= 2 or retry_num >= max_total_retries:
                     return {
                         "outcome": "circuit_break",
                         "root_cause_key": cause_key,
@@ -375,7 +387,7 @@ async def run_gw_flow(
                 cause_key = f"verify_cmd:{failed_cmd['index']}"
                 same_cause_counts[cause_key] = same_cause_counts.get(cause_key, 0) + 1
                 log_fn(f"[VERIFY CMD FAIL] #{failed_cmd['index']} rc={failed_cmd['returncode']}")
-                if same_cause_counts[cause_key] >= 2 or retry_num >= 1:
+                if same_cause_counts[cause_key] >= 2 or retry_num >= max_total_retries:
                     return {
                         "outcome": "circuit_break",
                         "root_cause_key": cause_key,
@@ -432,7 +444,7 @@ async def run_gw_flow(
             cause_key = "verifier:" + (",".join(sorted(str(x) for x in failed_ids)) if failed_ids else "general")
             same_cause_counts[cause_key] = same_cause_counts.get(cause_key, 0) + 1
             log_fn(f"[VERIFIER FAIL] cause={cause_key} count={same_cause_counts[cause_key]}")
-            if same_cause_counts[cause_key] >= 2 or retry_num >= 1:
+            if same_cause_counts[cause_key] >= 2 or retry_num >= max_total_retries:
                 return {
                     "outcome": "circuit_break",
                     "root_cause_key": cause_key,
@@ -514,12 +526,14 @@ async def run_gw_flow(
         diagnosis = {
             "category": "规格模糊",
             "root_cause": f"{root_cause_key}: {detail[:180]}",
-            "next_step": "请拆小任务或澄清验收口径后再执行 /gw-run",
+            "shared_premise": "前两次失败共同隐含的前提假设尚未证伪，需人工核查该前提本身是否不成立",
+            "next_step": "请先检验共同前提假设、拆小任务或澄清验收口径后再执行 /gw-run",
         }
         try:
             diag_prompt = (
                 "你是只读诊断专家。同一根因已连续失败 2 次且工作区已回滚快照。"
-                "请仅用 3 个短字段给出极简归因（category 选 任务过大/规格模糊/缺依赖）：\n"
+                "请用 3 行极简归因（JSON 字段：category 选 任务过大/规格模糊/缺依赖、root_cause、shared_premise、next_step），"
+                "其中 shared_premise 必须回答：「前两次失败共同隐含的前提假设是什么？该前提本身是否不成立？」：\n"
                 f"任务：{task}\n失败键：{root_cause_key}\n详情：{detail[:400]}"
             )
             diag_out = await agent_fn(
@@ -534,6 +548,7 @@ async def run_gw_flow(
                 diagnosis = {
                     "category": str(diag_out["category"]),
                     "root_cause": str(diag_out.get("root_cause", diagnosis["root_cause"])),
+                    "shared_premise": str(diag_out.get("shared_premise", diagnosis["shared_premise"])),
                     "next_step": str(diag_out.get("next_step", diagnosis["next_step"])),
                 }
         except Exception:
@@ -551,7 +566,8 @@ async def run_gw_flow(
             driver=driver,
         )
         log_fn(
-            f"[CIRCUIT BREAK] 归类={diagnosis['category']} | 根因={diagnosis['root_cause']} | 建议={diagnosis['next_step']}"
+            f"[CIRCUIT BREAK] 归类={diagnosis['category']} | 根因={diagnosis['root_cause']} | "
+            f"共同前提={diagnosis['shared_premise']} | 建议={diagnosis['next_step']}"
         )
         return {
             "status": "circuit_broken",
@@ -613,6 +629,9 @@ async def run_gw_flow(
         "status": "supervised_ready",
         "run_id": run_id,
         "driver": driver,
+        "configured_mode": configured_mode,
+        "effective_mode": mode,
+        "demoted_by_error_budget": bool(configured_mode == "auto" and error_budget.get("demoted")),
         "active_branch": prep.get("active_branch"),
         "changed_files": loop_res.get("changed_files", []),
         "evidence_summary": loop_res.get("evidence_summary", ""),

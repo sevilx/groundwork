@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import gw_evolve  # noqa: E402
 import gw_land  # noqa: E402
 import gw_ledger  # noqa: E402
 import gw_protocol  # noqa: E402
@@ -781,7 +782,13 @@ class TestV2GwFlowOrchestration(unittest.TestCase):
                 return {"status": "DONE", "summary": "edited"}
             if role == "Circuit-Break Diagnosis":
                 calls["diag"] += 1
-                return {"category": "规格模糊", "root_cause": "AC-1 口径未定义", "next_step": "补充 AC-1 期望输出后再运行"}
+                self.assertIn("共同隐含的前提假设", prompt)
+                return {
+                    "category": "规格模糊",
+                    "root_cause": "AC-1 口径未定义",
+                    "shared_premise": "两次均默认目标输出为纯文本，该前提与二进制契约不成立",
+                    "next_step": "补充 AC-1 期望输出后再运行",
+                }
             calls["verify"] += 1
             return {"verdict": "FAIL", "failed_item_ids": ["AC-1"], "evidence_summary": "AC-1 mismatch"}
 
@@ -798,6 +805,7 @@ class TestV2GwFlowOrchestration(unittest.TestCase):
         self.assertEqual(cb_target.read_text(encoding="utf-8"), "baseline\n")
         dec_text = (proj_cb / ".groundwork" / "decisions.md").read_text(encoding="utf-8")
         self.assertIn("规格模糊", dec_text)
+        self.assertIn("共同前提质疑", dec_text)
         self.assertIn("[Automation]", dec_text)
 
         # 4. Supervised mode preserves isolation branch without modifying main
@@ -881,6 +889,241 @@ class TestV2GwFlowOrchestration(unittest.TestCase):
         self.assertEqual(res_local_ok["status"], "landed", res_local_ok)
         self.assertEqual(halt_target.read_text(encoding="utf-8"), "updated cleanly\n")
         self.assertFalse((proj_halt / ".groundwork" / ".lock").exists())
+
+        # 8. Independent new failure after first item clears is NOT falsely circuit-broken
+        proj_indep = Path(self._td.name) / "flow-indep-local"
+        (proj_indep / "src").mkdir(parents=True)
+        (proj_indep / "originals").mkdir(parents=True)
+        indep_target = proj_indep / "src" / "item.txt"
+        indep_target.write_text("v0\n", encoding="utf-8")
+        _write_policy(
+            proj_indep,
+            {
+                "schema": 1,
+                "mode": "auto",
+                "green_paths": ["src/**"],
+                "red_paths": ["originals/**"],
+                "verify_commands": ["python3 -B -c \"print('ok')\""],
+                "landing": {"driver": "local", "max_files": 5, "max_lines": 50},
+            },
+        )
+        ver_seq = [
+            {"verdict": "FAIL", "failed_item_ids": ["AC-1"], "evidence_summary": "AC-1 failed"},
+            {"verdict": "FAIL", "failed_item_ids": ["AC-2"], "evidence_summary": "AC-1 fixed, new AC-2 failed"},
+            {"verdict": "PASS", "failed_item_ids": [], "evidence_summary": "all green"},
+        ]
+        idx_box = {"v": 0}
+
+        async def mock_agent_indep(prompt, *, schema, role=None, type_name="self", workspace="inherit", model="inherit"):
+            if type_name == "self":
+                indep_target.write_text(f"v{idx_box['v'] + 1}\n", encoding="utf-8")
+                return {"status": "DONE", "summary": "iterated"}
+            out = ver_seq[idx_box["v"]]
+            idx_box["v"] += 1
+            return out
+
+        res_indep = self._run_compiled_flow(
+            {"task": "independent retry", "project_dir": str(proj_indep), "plugin_root": str(ROOT)},
+            mock_agent_indep,
+        )
+        self.assertEqual(res_indep["status"], "landed", res_indep)
+        self.assertEqual(idx_box["v"], 3)
+
+
+class TestV2M3ErrorBudgetEvolveAndHeadless(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self._td.name) / "gw-m3-data"
+        self._old_data_dir = os.environ.get("GROUNDWORK_DATA_DIR")
+        os.environ["GROUNDWORK_DATA_DIR"] = str(self.data_dir)
+
+    def tearDown(self) -> None:
+        if self._old_data_dir is None:
+            os.environ.pop("GROUNDWORK_DATA_DIR", None)
+        else:
+            os.environ["GROUNDWORK_DATA_DIR"] = self._old_data_dir
+        self._td.cleanup()
+
+    def test_error_budget_demotion_halt_immunity_and_regression_test_unlock(self) -> None:
+        proj = Path(self._td.name) / "budget-proj"
+        (proj / "src").mkdir(parents=True)
+        (proj / "tests").mkdir(parents=True)
+        (proj / "originals").mkdir(parents=True)
+        (proj / "src" / "a.py").write_text("X = 1\n", encoding="utf-8")
+        (proj / "tests" / "test_a.py").write_text("assert True\n", encoding="utf-8")
+        pol_path = _write_policy(
+            proj,
+            {
+                "schema": 1,
+                "mode": "auto",
+                "green_paths": ["src/**", "tests/**"],
+                "red_paths": ["originals/**"],
+                "verify_commands": ["python3 -B -c \"print('ok')\""],
+                "landing": {"driver": "local", "max_files": 5, "max_lines": 50},
+            },
+        )
+        orig_pol_text = pol_path.read_text(encoding="utf-8")
+
+        # 1. Halt events NEVER penalize error budget
+        for _ in range(3):
+            gw_ledger.record_event("run_halt", code="budget_exceeded", verdict="HALT", mode="auto", driver="local", project_dir=proj)
+        r0 = gw_protocol.check_readiness(proj, plugin_root=ROOT)
+        self.assertEqual(r0["effective_mode"], "auto")
+        self.assertFalse(r0["error_budget"]["demoted"])
+
+        # 2. Two consecutive failures trigger auto-demotion to supervised (policy.json untouched!)
+        gw_ledger.record_event("run_circuit_break", code="circuit_break", verdict="FAIL", mode="auto", driver="local", project_dir=proj)
+        gw_ledger.record_event("run_circuit_break", code="circuit_break", verdict="FAIL", mode="auto", driver="local", project_dir=proj)
+        r1 = gw_protocol.check_readiness(proj, plugin_root=ROOT)
+        self.assertEqual(r1["mode"], "auto")
+        self.assertEqual(r1["effective_mode"], "supervised")
+        self.assertFalse(r1["green_lane_active"])
+        self.assertTrue(r1["error_budget"]["demoted"])
+        self.assertIn("consecutive_failures_exceeded", r1["error_budget"]["reasons"])
+        self.assertEqual(pol_path.read_text(encoding="utf-8"), orig_pol_text)
+
+        # 3. Recovery streak interrupted by an incident (audit_block) MUST reset streak & regression test count
+        gw_ledger.record_event("run_land", code="with_regression_test", verdict="PASS", mode="auto", driver="local", project_dir=proj)
+        gw_ledger.record_event("audit_block", code="red_path", verdict="BLOCK", mode="auto", driver="local", project_dir=proj)
+        gw_ledger.record_event("run_land", code="ok", verdict="PASS", mode="auto", driver="local", project_dir=proj)
+        r_interrupted = gw_protocol.check_readiness(proj, plugin_root=ROOT)
+        self.assertTrue(r_interrupted["error_budget"]["demoted"])
+        self.assertEqual(r_interrupted["error_budget"]["post_incident_greens"], 1)
+        self.assertEqual(r_interrupted["error_budget"]["post_incident_regression_tests"], 0)
+        self.assertTrue(r_interrupted["error_budget"]["recovery_needed"]["regression_test_needed"])
+
+        # 3b. Two consecutive green lands WITHOUT regression test still stay demoted
+        gw_ledger.record_event("run_land", code="ok", verdict="PASS", mode="auto", driver="local", project_dir=proj)
+        r2 = gw_protocol.check_readiness(proj, plugin_root=ROOT)
+        self.assertTrue(r2["error_budget"]["demoted"])
+        self.assertEqual(r2["error_budget"]["post_incident_greens"], 2)
+        self.assertTrue(r2["error_budget"]["recovery_needed"]["regression_test_needed"])
+
+        # 4. Real gw_land.land touching tests/test_a.py records with_regression_test and unlocks auto!
+        prep = gw_land.prepare(proj)
+        self.assertTrue(prep["ok"])
+        (proj / "tests" / "test_a.py").write_text("assert True\nassert 1 + 1 == 2\n", encoding="utf-8")
+        land_res = gw_land.land(proj, run_id=str(prep["run_id"]), message="test: regression")
+        self.assertTrue(land_res["ok"])
+        self.assertTrue(land_res["has_regression_test"])
+
+        r3 = gw_protocol.check_readiness(proj, plugin_root=ROOT)
+        self.assertFalse(r3["error_budget"]["demoted"])
+        self.assertTrue(r3["error_budget"]["unlocked_after_recovery"])
+        self.assertEqual(r3["effective_mode"], "auto")
+        self.assertTrue(r3["green_lane_active"])
+
+        # 5. Revert rate > 20% with >= 3 lands also triggers demotion
+        proj_rate = Path(self._td.name) / "rate-proj"
+        proj_rate.mkdir()
+        for _ in range(3):
+            gw_ledger.record_event("run_land", code="ok", verdict="PASS", mode="auto", driver="git", project_dir=proj_rate)
+        gw_ledger.record_event("human_revert", code="rollback", verdict="REVERT", mode="auto", driver="git", project_dir=proj_rate)
+        eb = gw_ledger.evaluate_error_budget(proj_rate)
+        self.assertTrue(eb["demoted"])
+        self.assertIn("revert_rate_exceeded", eb["reasons"])
+
+    def test_gw_evolve_cluster_and_tiered_promote_with_rollback(self) -> None:
+        # 1. Cross-project friction clustering (zero raw paths)
+        p1 = Path(self._td.name) / "secret-client-alpha"
+        p2 = Path(self._td.name) / "secret-client-beta"
+        p1.mkdir()
+        p2.mkdir()
+        gw_ledger.record_event("run_halt", code="budget_exceeded", verdict="HALT", mode="auto", driver="git", project_dir=p1)
+        gw_ledger.record_event("run_halt", code="budget_exceeded", verdict="HALT", mode="auto", driver="local", project_dir=p2)
+        gw_ledger.record_event("audit_block", code="tamper_protected", verdict="BLOCK", mode="auto", driver="git", project_dir=p1)
+
+        rep = gw_evolve.cluster_friction(data_dir=self.data_dir, min_count=1)
+        text = gw_evolve.format_clusters(rep)
+        self.assertNotIn("secret-client-alpha", text)
+        self.assertNotIn("secret-client-beta", text)
+        by_key = {(c["event"], c["code"]): c for c in rep["clusters"]}
+        self.assertEqual(by_key[("run_halt", "budget_exceeded")]["tier"], "green")
+        self.assertEqual(by_key[("run_halt", "budget_exceeded")]["affected_projects"], 2)
+        self.assertEqual(by_key[("audit_block", "tamper_protected")]["tier"], "red")
+
+        # 2. Tiered promote: RED-tier change (plugin.json / gw_land.py) MUST be hard-blocked
+        import shutil
+        cand = Path(self._td.name) / "cand-plugin"
+        inst = Path(self._td.name) / "inst-plugin"
+        ignore_fn = shutil.ignore_patterns(".git", "__pycache__", ".tmp", "dist", ".groundwork")
+        shutil.copytree(ROOT, cand, ignore=ignore_fn)
+        shutil.copytree(ROOT, inst, ignore=ignore_fn)
+
+        orig_land = (cand / "scripts" / "gw_land.py").read_text(encoding="utf-8")
+        (cand / "scripts" / "gw_land.py").write_text(orig_land + "\n# red edit\n", encoding="utf-8")
+        red_res = gw_evolve.promote_green_evolution(cand, inst, apply=True, data_dir=self.data_dir, skip_node_hooks=True)
+        self.assertFalse(red_res["ok"])
+        self.assertEqual(red_res["code"], "red_tier_blocked")
+        self.assertTrue(red_res["requires_human_approval"])
+        self.assertEqual((inst / "scripts" / "gw_land.py").read_text(encoding="utf-8"), orig_land)
+
+        # 3. GREEN-tier change (references doc) -> isolated verification -> apply -> rollback-plugin restores exact bytes
+        if os.environ.get("GROUNDWORK_EVOLVE_ISOLATED") == "1":
+            return
+        (cand / "scripts" / "gw_land.py").write_text(orig_land, encoding="utf-8")
+        ref_rel = Path("skills") / "gw-run" / "references" / "autonomy-guide.md"
+        orig_ref = (inst / ref_rel).read_text(encoding="utf-8")
+        (cand / ref_rel).write_text(orig_ref + "\n<!-- green evolution note -->\n", encoding="utf-8")
+
+        green_res = gw_evolve.promote_green_evolution(cand, inst, apply=True, data_dir=self.data_dir, skip_node_hooks=True)
+        self.assertTrue(green_res["ok"], green_res)
+        self.assertEqual(green_res["tier"], "green")
+        self.assertIn("green evolution note", (inst / ref_rel).read_text(encoding="utf-8"))
+
+        rb_res = gw_evolve.rollback_plugin_snapshot(inst, str(green_res["snapshot_id"]), data_dir=self.data_dir)
+        self.assertTrue(rb_res["ok"], rb_res)
+        self.assertEqual((inst / ref_rel).read_text(encoding="utf-8"), orig_ref)
+
+    def test_headless_runner_check_only_and_demoted_supervised_handoff(self) -> None:
+        proj = Path(self._td.name) / "headless-local"
+        (proj / "drafts").mkdir(parents=True)
+        (proj / "originals").mkdir(parents=True)
+        draft = proj / "drafts" / "note.md"
+        draft.write_text("DRAFT ONLY - NOT SENT\nv0\n", encoding="utf-8")
+        _write_policy(
+            proj,
+            {
+                "schema": 1,
+                "mode": "auto",
+                "green_paths": ["drafts/**"],
+                "red_paths": ["originals/**"],
+                "draft_markers": ["DRAFT ONLY - NOT SENT"],
+                "verify_commands": ["python3 -B -c \"import pathlib; assert 'v1' in pathlib.Path('drafts/note.md').read_text()\""],
+                "landing": {"driver": "local", "max_files": 5, "max_lines": 50},
+            },
+        )
+        runner = ROOT / "resources" / "automations" / "headless_run_example.py"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", GROUNDWORK_DATA_DIR=str(self.data_dir))
+
+        # 1. --check-only returns exit 0 and ready=True
+        r_chk = subprocess.run(
+            [sys.executable, "-B", str(runner), str(proj), "--check-only"],
+            env=env,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+        )
+        self.assertEqual(r_chk.returncode, 0, r_chk.stderr)
+        chk_data = json.loads(r_chk.stdout)
+        self.assertTrue(chk_data["ready"])
+        self.assertEqual(chk_data["effective_mode"], "auto")
+
+        # 2. Trigger error-budget demotion -> headless runner holds supervised_ready instead of auto-landing
+        gw_ledger.record_event("run_circuit_break", code="circuit_break", verdict="FAIL", mode="auto", driver="local", project_dir=proj)
+        gw_ledger.record_event("run_circuit_break", code="circuit_break", verdict="FAIL", mode="auto", driver="local", project_dir=proj)
+        worker_cmd = f"{sys.executable} -B -c \"import pathlib; pathlib.Path('drafts/note.md').write_text('DRAFT ONLY - NOT SENT\\nv1\\n', encoding='utf-8')\""
+        r_sup = subprocess.run(
+            [sys.executable, "-B", str(runner), str(proj), "--worker-cmd", worker_cmd],
+            env=env,
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+        )
+        self.assertEqual(r_sup.returncode, 0, r_sup.stdout + r_sup.stderr)
+        sup_data = json.loads(r_sup.stdout)
+        self.assertEqual(sup_data["status"], "supervised_ready", sup_data)
+        self.assertEqual(sup_data["effective_mode"], "supervised")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Groundwork · Antigravity 原生通用项目管理插件
 
-> **把地基打牢再盖楼**：一套纯净、精简、100% 原生适配 **Google Antigravity** 的全场景项目管理插件——同等服务于**新建项目**与**存量已建成项目的持续优化、自动化验收与长期维护**。
+> **把地基打牢再盖楼**：**不止给提示词，而是零侵入原生硬门禁 + Git/非 Git 双驱动安全落盘回滚 + 物理只读裁判**，同等覆盖软件研发与账目审计、PPT、云运维、网络工程、高敏档案、商务草稿、文档归档等 **8 大全场景**，零第三方依赖、跨 Linux / macOS / Windows 即装即用。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
@@ -8,11 +8,11 @@
 
 用 AI 管理长期项目时，真正的痛点不是模型不够聪明，而是四个永远不会因模型升级而消失的边界：**隐性意图没对齐、自己验收自己产生幻觉、同一错误反复犯、以及存量系统改 A 坏 B 或文档膨胀失控**。
 
-Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件编织成一套**零默认侵入、摩擦极低**的闭环底座：
+Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件与纯标准库确定性守门引擎编织成一套**极简外壳 + 幕后深模块**的闭环底座：
 - **7 个高正交通用技能**（含可选单入口 `/gw-run` 门禁自治闭环；主文件精简 + `references/` 按需加载，由校验器硬守 20,000 token 定制预算）；
-- **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，默认 `inheritCustomizations: false` 洁净室隔离，终结口头“已完成”）；
-- **1 条条件触发轻量规则 + 1 组零侵入条件状态钩子（`hooks.json`）**：仅当工作区存在 `.groundwork/state.md` 时激活，普通日常聊天与非 Groundwork 仓库毫秒级空放行零污染；`SessionStart` 保持 O(1) 顶层检查不扫全盘，自动补齐空白新窗口冷启动提醒（支持 Monorepo 多工作区清晰列出全部命中控制面及各自读写模式，快照互不覆盖），`Stop` 仅在本轮新建或改写了 `state.md` 时做 ≤40 行、`schema: 1` 与对话黑话快检（内置 4 重防误伤护栏，绝不拦截业务工具调用）；`.groundwork/` 作为项目私有控制面目录，支持 `state.md` ≤40 行总索引 + 同目录按需挂载 `*_contract.md`、`verify_*.py` 与 `decisions.md`；
-- **全场景通用覆盖**：软件工具研发、账目审计核算、专业 PPT、云服务器安全运维、网络工程基线维护、高敏家庭/个人档案、对外商务草稿、文员文档归档及更多工作与生活琐事；
+- **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，默认 `inheritCustomizations: false` 洁净室隔离，内置 5 级确信度阶梯与唯一安全核心事实，终结口头“已完成”）；
+- **Git / 非 Git 双驱动安全落盘回滚 + 零 LLM 防作弊硬审计 + 错误预算自降级**：`gw_protocol.py` / `gw_land.py` / `gw_ledger.py` / `gw_evolve.py` 藏在底座运行，达标绿道 0 确认安全落盘、越界/篡改/洗白即刻自动回滚，本机 `0600` 严格白名单脱敏账本零业务原文上报；
+- **1 条条件触发轻量规则 + 1 组零侵入条件状态钩子（`hooks.json`）**：仅当工作区存在 `.groundwork/state.md` 时激活，普通日常聊天与非 Groundwork 仓库毫秒级空放行零污染；`SessionStart` 保持 O(1) 顶层检查不扫全盘（支持 Monorepo 多工作区清晰列出全部命中控制面及各自读写模式），`Stop` 仅在本轮新建或改写了 `state.md` 时做 ≤40 行、`schema: 1` 与对话黑话快检（内置 4 重防误伤护栏，绝不挂顶层 `PostToolUse`）；
 - **完整存量友好设计**：`Adopt-Existing` 自动兼容已有 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；支持双会话防覆盖与 24 KB 文档冷热分层瘦身。
 
 ```mermaid
@@ -22,13 +22,20 @@ flowchart LR
     T -- "否" --> A["/gw-align 对齐与摸底"]
     U -. "手动破局" .-> R["/gw-reframe 重写深化"]
     R --> A
-    A --> S[(".groundwork/state.md")]
-    S --> P["/gw-pilot 最小试跑"]
-    P --> E["执行 / /plan / /swarm / /goal"]
+    A --> S[(".groundwork/state.md<br/>+ 可选 policy.json")]
+    S --> P["/gw-pilot 最小试跑与验真脚手架"]
+    P --> E["常规执行 / /plan / /swarm / /goal"]
+    P --> RUN["/gw-run 门禁自治单入口 (手动)"]
+    RUN --> GATE["确定性防作弊审计 + L2 只读裁判"]
+    GATE -- "全绿 auto" --> LAND["Git / 非Git 双驱动安全落盘"]
+    GATE -- "越界 / 连败2次" --> RB["自动回滚 + 质疑共同前提归因"]
+    LAND -. "回滚/错误预算超限" .-> DEM["自动降级 supervised + 强制补测"]
+    DEM -. "连续绿灯解锁" .-> RUN
     E -. "补丁/膨胀" .-> UN["/gw-untangle 根因与减法"]
     UN --> E
-    E --> V["/gw-verify 分级实物验收"]
-    V --> DS["/gw-distill 沉淀瘦身 (手动)"]
+    E --> V["/gw-verify 5级确信度实物验收"]
+    V --> DS["/gw-distill 沉淀瘦身与摩擦聚类 (手动)"]
+    LAND --> DS
 ```
 
 ---
@@ -85,6 +92,7 @@ agy plugin uninstall groundwork
 - **[8 大跨领域场景速查指南](docs/SCENARIOS.md)**（软件研发、财务审计核算、专业 PPT、云服务器运维、网络工程、高敏档案医疗、对外商务草稿、文员文档归档）
 - **[按需安全钩子模板](resources/hooks/README.md)**（便携独立 + 可选中央委托 `PreToolUse` 守卫）
 - **[4 层长期项目自动化与三步信任阶梯](resources/automations/README.md)**（`/goal`、`/automation`、`sidecar.json` 事件监听、Remote Agents 云端运行、`/swarm`）
+- **[v3.0 无头调用契约（Headless Bot / Task / Cron）](docs/HEADLESS_CONTRACT.md)**（协议底座与调度大脑解耦契约、错误预算自动降级与无头参考脚手架）
 - **[跨代模型演进与生产隔离指南](docs/EVOLUTION.md)**（短/长命层试金石、新模型剪枝 SOP、工作区锁版本）
 
 ---
@@ -113,9 +121,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.
 node --test scripts/test_hooks.mjs
 # 多仓锁版本只读巡检（每行一个本地项目路径，严禁批量覆写）：
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py --check-list ~/my-groundwork-repos.txt
-# 绿道准入体检、一键回滚与跨项目脱敏一屏摘要（v2.0-alpha，可选）：
+# 绿道准入体检、错误预算、一键回滚、一屏摘要与摩擦聚类（v2.0.0，可选）：
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_protocol.py check-readiness <project_dir>
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_ledger.py digest
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_evolve.py cluster
 # 若本机装有 Antigravity CLI，可再执行官方严格校验：
 agy plugin validate --strict .
 ```

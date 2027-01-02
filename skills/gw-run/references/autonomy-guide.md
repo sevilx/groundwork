@@ -67,16 +67,22 @@
 }
 ```
 
-## 4. 一键回滚与一屏摘要
+## 4. 错误预算自动降级与跨项目进化（v2.0-beta）
+
+- 可在 `.groundwork/policy.json` 中按需补充 `error_budget`（缺省自带安全默认值）：`max_revert_rate_pct: 20.0`（至少 3 次落盘后生效）、`max_consecutive_failures: 2`、`recovery_green_streak: 2`、`require_regression_test_on_unlock: true`。超限时自动输出 `effective_mode: "supervised"`（绝不改写原 `policy.json`），补齐回归测试并连续绿灯后自动解锁 `auto`；`run_halt` 永不扣预算。
+- **开源 Git 仓私有控制面提示**：若不希望把 `.groundwork/policy.json` 提交到公开仓库，可将 `.groundwork/` 写入本机 `.git/info/exclude`，既保持 `git status` 洁净通过 `prepare`，又同样享受受保护裁判区 SHA-256 指纹锁。
+
+## 5. 一键回滚、一屏摘要与摩擦聚类
 
 ```bash
-# 查看项目准入状态与脱敏备料快照
+# 查看项目准入状态、错误预算与脱敏备料快照
 python3 -B scripts/gw_protocol.py check-readiness <project_dir>
 python3 -B scripts/gw_protocol.py mise <project_dir>
 
 # 一键回滚指定 run_id（Git 执行 revert，非 Git 恢复前置快照，并记录 human_revert）
 python3 -B scripts/gw_land.py rollback <project_dir> --run-id <run_id>
 
-# 查看本机跨项目脱敏一屏摘要（零路径、零业务原文、零云端上报）
+# 查看本机跨项目脱敏一屏摘要与摩擦聚类（零路径、零业务原文、零云端上报）
 python3 -B scripts/gw_ledger.py digest
+python3 -B scripts/gw_evolve.py cluster
 ```
