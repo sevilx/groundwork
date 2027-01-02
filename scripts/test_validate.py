@@ -85,6 +85,10 @@ class TestGroundworkValidator(unittest.TestCase):
             errs = validate.check_agents(repo)
             self.assertTrue(any("inheritMcp" in e for e in errs))
 
+            ag.write_text(orig.replace("inheritCustomizations: false", "inheritCustomizations: true"), encoding="utf-8")
+            errs = validate.check_agents(repo)
+            self.assertTrue(any("inheritCustomizations" in e for e in errs))
+
             ag.write_text(orig.replace("commandExecutionPolicy: sandbox", "commandExecutionPolicy: unrestricted"), encoding="utf-8")
             errs = validate.check_agents(repo)
             self.assertTrue(any("commandExecutionPolicy" in e for e in errs))
@@ -92,6 +96,88 @@ class TestGroundworkValidator(unittest.TestCase):
             ag.write_text(orig.replace("- send_message", "- send_message\n  - invoke_subagent"), encoding="utf-8")
             errs = validate.check_agents(repo)
             self.assertTrue(any("invoke_subagent" in e for e in errs))
+
+    def test_negative_manifest_description_over_160_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            mf = repo / "plugin.json"
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            data["description"] = "x" * 161
+            mf.write_text(json.dumps(data), encoding="utf-8")
+            errs = validate.check_plugin_manifest(repo)
+            self.assertTrue(any("exceeds 160 chars" in e for e in errs))
+
+    def test_negative_hooks_fault_injections_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            hooks_file = repo / "hooks.json"
+
+            # 1. SessionStart wrongly wrapped in matcher group
+            hooks_file.write_text(
+                json.dumps(
+                    {
+                        "groundwork-state-hooks": {
+                            "SessionStart": [
+                                {
+                                    "matcher": "*",
+                                    "hooks": [{"type": "command", "command": "node ./scripts/gw-session-start.mjs"}],
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errs = validate.check_hooks(repo)
+            self.assertTrue(any("must NOT wrap 'matcher'/'hooks'" in e for e in errs), errs)
+
+            # 2. Command contains ${PLUGIN_ROOT}
+            hooks_file.write_text(
+                json.dumps(
+                    {
+                        "groundwork-state-hooks": {
+                            "SessionStart": [
+                                {
+                                    "type": "command",
+                                    "command": "node ${PLUGIN_ROOT}/scripts/gw-session-start.mjs",
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errs = validate.check_hooks(repo)
+            self.assertTrue(any("PLUGIN_ROOT" in e for e in errs), errs)
+
+            # 3. Target script does not exist
+            hooks_file.write_text(
+                json.dumps(
+                    {
+                        "groundwork-state-hooks": {
+                            "Stop": [
+                                {
+                                    "type": "command",
+                                    "command": "node ./scripts/non-existent-hook.mjs",
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            errs = validate.check_hooks(repo)
+            self.assertTrue(any("does not exist" in e for e in errs), errs)
+
+            # 4. Target script lacks executable bit (POSIX)
+            if os.name == "posix":
+                hooks_file.write_text((ROOT / "hooks.json").read_text(encoding="utf-8"), encoding="utf-8")
+                target_script = repo / "scripts" / "gw-stop-check.mjs"
+                target_script.chmod(0o644)
+                errs_hook = validate.check_hooks(repo)
+                errs_perm = validate.check_script_permissions(repo)
+                self.assertTrue(any("executable permission" in e for e in errs_hook), errs_hook)
+                self.assertTrue(any("gw-stop-check.mjs" in e for e in errs_perm), errs_perm)
 
     def test_negative_always_on_rule_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -337,6 +423,9 @@ class TestHelpers(unittest.TestCase):
             applied = sync_to_project.sync_plugin(ROOT, proj, apply=True)
             self.assertEqual(applied["mode"], "apply")
             self.assertEqual(sync_to_project.read_plugin_version(pinned), applied["new_version"])
+            self.assertTrue((pinned / "hooks.json").is_file())
+            self.assertTrue((pinned / "scripts" / "gw-session-start.mjs").is_file())
+            self.assertTrue((pinned / "scripts" / "gw-stop-check.mjs").is_file())
             self.assertFalse((pinned / ".git").exists())
             self.assertFalse((pinned / "__pycache__").exists())
             # Must never auto-edit business files

@@ -12,7 +12,7 @@
 # 从 GitHub 安装
 agy plugin install https://github.com/sevilx/groundwork
 
-# 验证安装状态与包含的 6 个技能 + 1 个只读子智能体 + 1 条条件规则
+# 验证安装状态与包含的 6 个技能 + 1 个只读子智能体 + 1 条条件规则 + 1 组零侵入条件状态钩子
 agy plugin list
 agy plugin list --json
 ```
@@ -53,6 +53,7 @@ rm -rf .agents/plugins/groundwork/.git
 1. 在聊天框输入 `/`：应能看到 `/gw-align`、`/gw-reframe`、`/gw-pilot`、`/gw-untangle`、`/gw-verify`、`/gw-distill` 共 6 条技能命令。
 2. 在 CLI 中运行 `agy agents`（或在 App 中打开 **Plugins > Installed > Groundwork > Agents**）：应能看到只读验收专家 `gw-verifier`。
 3. 打开 **Antigravity App > Plugins > Installed > Groundwork**：页面顶部应显示 3 个可点击的中文开场引导按钮（`suggestedPrompts`）。
+4. 在 CLI 中运行 `/hooks`（或在本仓库根目录执行 `agy plugin validate --strict --json .` 与 `node --test scripts/test_hooks.mjs`）：应能看到 `groundwork-state-hooks`（包含 `SessionStart` 与 `Stop` 两个跨平台 Node 条件钩子；在无 `.groundwork/state.md` 的普通工作区中零注入、零报错、零副作用）。
 
 ---
 
@@ -68,7 +69,7 @@ rm -rf .agents/plugins/groundwork/.git
   ```
 - **Antigravity App**：打开左侧 **Plugins > Installed** → 点击 `Groundwork` 右侧 **⋮** → 选择 **Disable / Enable**。
 
-停用后，6 个技能、`gw-verifier` 与条件规则全部暂停加载，不会占用任何上下文预算。
+停用后，6 个技能、`gw-verifier`、条件规则与条件状态钩子全部暂停加载，不会占用任何上下文预算。
 
 ---
 
@@ -114,6 +115,7 @@ rm -rf .agents/plugins/groundwork/.git
    ```bash
    rm -rf <你的项目目录>/.agents/skills/<技能名>
    ```
+5. **可选清理系统临时目录中的会话基线缓存**：`SessionStart` 钩子仅在接入 Groundwork 的项目中向系统临时目录 `groundwork-hook-state/` 写入轻量的 SHA-256 基线 JSON（超 24 小时自动惰性清理）；卸载后亦可随时手动删除该临时目录。
 
 ---
 

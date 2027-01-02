@@ -20,19 +20,25 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Validate repository and release tag match
         run: |
-          python3 scripts/validate.py --check-release-tag
-          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py --check-release-tag
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
+          node --test scripts/test_hooks.mjs
 
       - name: Package clean plugin archive
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
           zip -r "dist/groundwork-${VERSION}.zip" \
-            plugin.json README.md LICENSE CHANGELOG.md \
-            assets/ skills/ agents/ rules/ resources/ docs/ examples/ \
-            -x "**/__pycache__/*" "**/*.pyc" "**/.DS_Store"
+            plugin.json hooks.json README.md LICENSE CHANGELOG.md \
+            assets/ skills/ agents/ rules/ scripts/ resources/ docs/ examples/ \
+            -x "scripts/test_*.py" "scripts/test_*.mjs" "**/__pycache__/*" "**/*.pyc" "**/.DS_Store"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

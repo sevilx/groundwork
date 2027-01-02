@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "groundwork",
   "displayName": "Groundwork",
-  "version": "1.3.0",
-  "description": "Lean Antigravity-native project management plugin for greenfield builds, legacy maintenance, independent read-only verification, and safe long-running automation.",
+  "version": "1.4.0",
+  "description": "Lean Antigravity-native project management plugin for greenfield builds, legacy maintenance, independent read-only verification, and safe automation.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "用 /gw-align 对齐当前新项目或存量项目的目标、不变量与边界，并生成或链接 .groundwork/state.md",

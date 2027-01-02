@@ -10,8 +10,8 @@
 
 Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件编织成一套**零默认侵入、摩擦极低**的闭环底座：
 - **6 个高正交通用技能**（主文件精简 + `references/` 按需加载，极省 20,000 token 定制预算）；
-- **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，终结口头“已完成”）；
-- **1 条条件触发轻量规则**（仅当工作区存在 `.groundwork/state.md` 时生效，普通日常聊天零污染；`.groundwork/` 作为项目私有控制面目录，支持 `state.md` ≤40 行总索引 + 同目录按需挂载 `*_contract.md`、`verify_*.py` 与 `decisions.md`）；
+- **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，默认 `inheritCustomizations: false` 洁净室隔离，终结口头“已完成”）；
+- **1 条条件触发轻量规则 + 1 组零侵入条件状态钩子（`hooks.json`）**：仅当工作区存在 `.groundwork/state.md` 时激活，普通日常聊天与非 Groundwork 仓库毫秒级空放行零污染；`SessionStart` 自动补齐空白新窗口冷启动提醒并标注读写模式，`Stop` 仅在本轮新建或改写了 `state.md` 时做 ≤40 行、`schema: 1` 与对话黑话快检（内置 4 重防误伤护栏，绝不拦截业务工具调用）；`.groundwork/` 作为项目私有控制面目录，支持 `state.md` ≤40 行总索引 + 同目录按需挂载 `*_contract.md`、`verify_*.py` 与 `decisions.md`；
 - **全场景通用覆盖**：软件工具研发、账目审计核算、专业 PPT、云服务器安全运维、网络工程基线维护、高敏家庭/个人档案、对外商务草稿、文员文档归档及更多工作与生活琐事；
 - **完整存量友好设计**：`Adopt-Existing` 自动兼容已有 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；支持双会话防覆盖与 24 KB 文档冷热分层瘦身。
 
@@ -109,6 +109,7 @@ agy plugin uninstall groundwork
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
+node --test scripts/test_hooks.mjs
 # 若本机装有 Antigravity CLI，可再执行官方严格校验：
 agy plugin validate --strict .
 ```

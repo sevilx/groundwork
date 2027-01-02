@@ -1,0 +1,18 @@
+{
+  "groundwork-state-hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./scripts/gw-session-start.mjs",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/gw-stop-check.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

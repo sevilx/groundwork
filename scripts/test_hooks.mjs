@@ -1,0 +1,392 @@
+#!/usr/bin/env node
+/**
+ * Positive and negative stdin/stdout unit tests for Groundwork native hooks
+ * (pure Node built-ins via node:test, zero external dependencies).
+ *
+ * Covers T1..T11 from the v1.4.0 verification matrix.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "..");
+const SESSION_START_SCRIPT = path.join(REPO_ROOT, "scripts", "gw-session-start.mjs");
+const STOP_CHECK_SCRIPT = path.join(REPO_ROOT, "scripts", "gw-stop-check.mjs");
+const SNAPSHOT_DIR = path.join(os.tmpdir(), "groundwork-hook-state");
+
+function runHook(scriptPath, rawInput) {
+  const input = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput);
+  const res = spawnSync(process.execPath, [scriptPath], {
+    cwd: REPO_ROOT,
+    input,
+    encoding: "utf8",
+    timeout: 5000,
+  });
+  assert.equal(res.error, undefined, `hook spawn failed: ${res.error}`);
+  assert.equal(res.status, 0, `expected exit 0, got ${res.status}, stderr=${res.stderr}`);
+  const trimmed = (res.stdout || "").trim();
+  assert.ok(trimmed.length > 0, "hook stdout must be valid JSON, got empty");
+  return JSON.parse(trimmed);
+}
+
+function makeTempWorkspace(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `gw-hook-test-${prefix}-`));
+}
+
+function snapshotFileFor(conversationId) {
+  return path.join(SNAPSHOT_DIR, `${conversationId}.json`);
+}
+
+function cleanupPaths(...paths) {
+  for (const p of paths) {
+    try {
+      fs.rmSync(p, { recursive: true, force: true });
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
+function writeState(root, content) {
+  const dir = path.join(root, ".groundwork");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "state.md");
+  fs.writeFileSync(file, content, "utf8");
+  return file;
+}
+
+function uniqueConvId(tag) {
+  return `gw-test-${tag}-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
+}
+
+test("T1: SessionStart without .groundwork/state.md or empty cwd returns {} and writes no snapshot", () => {
+  const ws = makeTempWorkspace("t1");
+  const convA = uniqueConvId("t1a");
+  const convB = uniqueConvId("t1b");
+  try {
+    const outNoState = runHook(SESSION_START_SCRIPT, {
+      conversationId: convA,
+      cwd: ws,
+      workspacePaths: [ws],
+    });
+    assert.deepEqual(outNoState, {});
+    assert.equal(fs.existsSync(snapshotFileFor(convA)), false);
+
+    const outEmptyCwd = runHook(SESSION_START_SCRIPT, {
+      conversationId: convB,
+      cwd: "",
+      workspacePaths: [],
+    });
+    assert.deepEqual(outEmptyCwd, {});
+    assert.equal(fs.existsSync(snapshotFileFor(convB)), false);
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(convA), snapshotFileFor(convB));
+  }
+});
+
+test("T2: SessionStart inside subagent (conversationId !== rootConversationId) returns {}", () => {
+  const ws = makeTempWorkspace("t2");
+  const conv = uniqueConvId("t2-sub");
+  const rootConv = uniqueConvId("t2-root");
+  try {
+    writeState(ws, "---\nschema: 1\nsession_mode: read-only-advisory\n---\n# State\n");
+    const out = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      rootConversationId: rootConv,
+      cwd: ws,
+    });
+    assert.deepEqual(out, {});
+    assert.equal(fs.existsSync(snapshotFileFor(conv)), false);
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T3: SessionStart with state.md (read-only-advisory) injects systemMessage and writes baseline snapshot", () => {
+  const ws = makeTempWorkspace("t3");
+  const conv = uniqueConvId("t3");
+  const stateContent = [
+    "---",
+    "schema: 1",
+    "session_mode: read-only-advisory",
+    "---",
+    "# 项目状态契约",
+    "- 写入模式：默认 `[只读咨询]`；仅用户明确授权时切 `[单窗口落盘]`",
+  ].join("\n");
+  try {
+    writeState(ws, stateContent);
+    const out = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      rootConversationId: conv,
+      cwd: ws,
+      workspacePaths: [ws],
+    });
+    assert.ok(Array.isArray(out.injectSteps) && out.injectSteps.length === 1);
+    const msg = out.injectSteps[0]?.systemMessage?.systemMessage;
+    assert.equal(typeof msg, "string");
+    assert.match(msg, /\.groundwork\/state\.md/);
+    assert.match(msg, /只读咨询/);
+    assert.match(msg, /禁止直接改写业务文件/);
+
+    const snapPath = snapshotFileFor(conv);
+    assert.equal(fs.existsSync(snapPath), true);
+    const snap = JSON.parse(fs.readFileSync(snapPath, "utf8"));
+    const expectedHash = crypto.createHash("sha256").update(stateContent, "utf8").digest("hex");
+    assert.equal(snap.sha256, expectedHash);
+    assert.equal(snap.existed, true);
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T4: SessionStart finds state.md in secondary workspacePaths[1] when cwd lacks it", () => {
+  const wsEmpty = makeTempWorkspace("t4-empty");
+  const wsTarget = makeTempWorkspace("t4-target");
+  const conv = uniqueConvId("t4");
+  try {
+    writeState(wsTarget, "---\nschema: 1\n---\n- 当前模式：[单窗口落盘]\n");
+    const out = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      cwd: wsEmpty,
+      workspacePaths: [wsEmpty, wsTarget],
+    });
+    assert.ok(Array.isArray(out.injectSteps) && out.injectSteps.length === 1);
+    const msg = out.injectSteps[0]?.systemMessage?.systemMessage;
+    assert.ok(msg.includes(path.join(wsTarget, ".groundwork", "state.md")));
+    assert.match(msg, /单窗口落盘/);
+  } finally {
+    cleanupPaths(wsEmpty, wsTarget, snapshotFileFor(conv));
+  }
+});
+
+test("T5: Stop in non-Groundwork repo without .groundwork/state.md returns allow", () => {
+  const ws = makeTempWorkspace("t5");
+  const conv = uniqueConvId("t5");
+  try {
+    const out = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.deepEqual(out, { decision: "allow" });
+  } finally {
+    cleanupPaths(ws);
+  }
+});
+
+test("T6: Stop anti-loop, abnormal termination, and subagent guardrails always allow even on invalid state.md", () => {
+  const ws = makeTempWorkspace("t6");
+  const conv = uniqueConvId("t6");
+  try {
+    // Deliberately invalid: >40 lines, missing schema: 1, contains shorthand
+    const invalidContent = Array.from({ length: 45 }, (_, i) => `- 行 ${i + 1} 按 1A 执行`).join("\n");
+    writeState(ws, invalidContent);
+
+    const cases = [
+      { continuationActive: true, executionNum: 0, fullyIdle: true, terminationReason: "NO_TOOL_CALL" },
+      { continuationActive: false, executionNum: 1, fullyIdle: true, terminationReason: "NO_TOOL_CALL" },
+      { continuationActive: false, executionNum: 0, fullyIdle: false, terminationReason: "NO_TOOL_CALL" },
+      { continuationActive: false, executionNum: 0, fullyIdle: true, terminationReason: "USER_CANCELED" },
+      { continuationActive: false, executionNum: 0, fullyIdle: true, terminationReason: "ERROR" },
+      {
+        continuationActive: false,
+        executionNum: 0,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+        rootConversationId: uniqueConvId("t6-parent"),
+      },
+    ];
+
+    for (const extra of cases) {
+      const out = runHook(STOP_CHECK_SCRIPT, {
+        conversationId: conv,
+        cwd: ws,
+        ...extra,
+      });
+      assert.deepEqual(out, { decision: "allow" }, `case failed: ${JSON.stringify(extra)}`);
+    }
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T7: Stop allows unchanged pre-existing invalid state.md (read-only Q&A protection)", () => {
+  const ws = makeTempWorkspace("t7");
+  const conv = uniqueConvId("t7");
+  try {
+    const bloated = ["---", "schema: 1", "---", ...Array.from({ length: 42 }, (_, i) => `- item ${i + 1}`)].join("\n");
+    writeState(ws, bloated);
+
+    // SessionStart captures baseline hash
+    const startOut = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+    });
+    assert.ok(Array.isArray(startOut.injectSteps));
+
+    // Stop without modifying state.md must allow
+    const stopOut = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.deepEqual(stopOut, { decision: "allow" });
+
+    // Also test no-snapshot fallback when mtime is > 5 minutes old
+    const convOld = uniqueConvId("t7-old");
+    const stateFile = path.join(ws, ".groundwork", "state.md");
+    const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(stateFile, tenMinAgo, tenMinAgo);
+    const oldOut = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: convOld,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.deepEqual(oldOut, { decision: "allow" });
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T8: Stop blocks newly created or modified state.md exceeding 40 lines", () => {
+  const ws = makeTempWorkspace("t8");
+  const conv = uniqueConvId("t8");
+  try {
+    // SessionStart runs when state.md exists and is valid
+    writeState(ws, "---\nschema: 1\n---\n- ok\n");
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: ws });
+
+    // Modify state.md to 42 lines during session
+    const lines42 = ["---", "schema: 1", "---", ...Array.from({ length: 39 }, (_, i) => `- 行 ${i + 1}`)].join("\n");
+    writeState(ws, lines42);
+
+    const stopOut = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.equal(stopOut.decision, "continue");
+    assert.match(stopOut.reason, /42/);
+    assert.match(stopOut.reason, /40/);
+
+    // Also verify newly created state.md (no SessionStart snapshot) within 5 min is caught
+    const wsNew = makeTempWorkspace("t8-new");
+    try {
+      writeState(wsNew, lines42);
+      const newStopOut = runHook(STOP_CHECK_SCRIPT, {
+        conversationId: uniqueConvId("t8-new"),
+        cwd: wsNew,
+        executionNum: 0,
+        continuationActive: false,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+      });
+      assert.equal(newStopOut.decision, "continue");
+      assert.match(newStopOut.reason, /42/);
+    } finally {
+      cleanupPaths(wsNew);
+    }
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T9: Stop blocks modified state.md missing schema: 1 or containing context-anchored shorthand", () => {
+  const ws = makeTempWorkspace("t9");
+  const conv = uniqueConvId("t9");
+  try {
+    writeState(ws, "---\nschema: 1\n---\n- baseline\n");
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: ws });
+
+    // Missing schema: 1
+    writeState(ws, "# State without schema\n- 目标：正常描述\n");
+    const outNoSchema = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.equal(outNoSchema.decision, "continue");
+    assert.match(outNoSchema.reason, /schema: 1/);
+
+    // Context-anchored shorthand variants
+    for (const badLine of ["- 按 1A 执行", "- 选 2B", "- 选项 3"]) {
+      writeState(ws, `---\nschema: 1\n---\n${badLine}\n`);
+      const outBad = runHook(STOP_CHECK_SCRIPT, {
+        conversationId: conv,
+        cwd: ws,
+        executionNum: 0,
+        continuationActive: false,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+      });
+      assert.equal(outBad.decision, "continue", `expected block for: ${badLine}`);
+      assert.match(outBad.reason, /第 4 行/);
+    }
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T10: Stop allows compliant modified state.md containing business terms 2B / 2C / Phase 1A / 3A (zero false positives)", () => {
+  const ws = makeTempWorkspace("t10");
+  const conv = uniqueConvId("t10");
+  try {
+    writeState(ws, "---\nschema: 1\n---\n- baseline\n");
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: ws });
+
+    const compliantBiz = [
+      "---",
+      "schema: 1",
+      "updated: 2027-01-02",
+      "---",
+      "# 业务状态契约",
+      "- 目标：服务 2B 客户与 2C 业务的统一对账流水线",
+      "- 阶段：Phase 1A 验收通过，对齐 3A 标准与 1A 电流规格",
+      "- 红线：原件只读，禁写备注列",
+    ].join("\n") + "\n";
+    writeState(ws, compliantBiz);
+
+    const out = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.deepEqual(out, { decision: "allow" });
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T11: Empty stdin or invalid JSON never crashes and fails open cleanly", () => {
+  for (const badInput of ["", "   \n", "{not-valid-json", "[]", "null"]) {
+    const startOut = runHook(SESSION_START_SCRIPT, badInput);
+    assert.deepEqual(startOut, {});
+    const stopOut = runHook(STOP_CHECK_SCRIPT, badInput);
+    assert.deepEqual(stopOut, { decision: "allow" });
+  }
+});

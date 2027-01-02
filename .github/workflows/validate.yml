@@ -17,11 +17,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Run Groundwork repository validator
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py
 
       - name: Run validator unit & negative fault tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
+
+      - name: Run native hook unit tests
+        run: node --test scripts/test_hooks.mjs
 
       - name: Smoke-test compare.py helper
         run: |

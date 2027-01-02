@@ -32,9 +32,14 @@ ALLOWED_MANIFEST_KEYS = {
 
 FORBIDDEN_DISPLAY_TOKENS = ("antigravity", "gemini", "claude", "cursor", "plugin", "mcp")
 FORBIDDEN_VERIFIER_TOOLS = {"write_file", "edit_file", "invoke_subagent", "run_workflow"}
+FLAT_HOOK_EVENTS = {"SessionStart", "PreInvocation", "PostInvocation", "Stop"}
+GROUPED_HOOK_EVENTS = {"PreToolUse", "PostToolUse"}
+FORBIDDEN_HOOK_MANIFEST_KEYS = {"inherits", "entries", "exclude"}
+EXECUTABLE_SCRIPT_SUFFIXES = {".py", ".mjs", ".sh"}
 MAX_PRELOAD_BYTES = 24_000
 MAX_SKILL_LINES = 500
 MAX_DESC_CHARS = 1024
+MAX_PLUGIN_DESC_CHARS = 160
 
 SANITIZATION_PATTERNS = [
     (
@@ -151,6 +156,8 @@ def check_plugin_manifest(root: Path, check_release_tag: bool = False) -> list[s
     desc = data.get("description", "")
     if not isinstance(desc, str) or not desc.strip():
         errors.append("plugin.json missing description")
+    elif len(desc) > MAX_PLUGIN_DESC_CHARS:
+        errors.append(f"plugin.json description exceeds {MAX_PLUGIN_DESC_CHARS} chars ({len(desc)})")
 
     logo = data.get("logo", "")
     if not isinstance(logo, str) or not (root / logo).is_file():
@@ -232,6 +239,8 @@ def check_agents(root: Path) -> list[str]:
         errors.append("agents/gw-verifier.md: commandExecutionPolicy must be 'sandbox'")
     if str(fields.get("inheritMcp", "")).lower() != "false":
         errors.append("agents/gw-verifier.md: inheritMcp must be false")
+    if str(fields.get("inheritCustomizations", "")).lower() != "false":
+        errors.append("agents/gw-verifier.md: inheritCustomizations must be false")
     tools = fields.get("tools")
     if not isinstance(tools, list) or not tools:
         errors.append("agents/gw-verifier.md: tools allowlist must be explicitly declared")
@@ -256,6 +265,125 @@ def check_rules(root: Path) -> list[str]:
         errors.append("rules/groundwork-state.md: globs must scope to .groundwork/state.md")
     if len(text.encode("utf-8")) > MAX_PRELOAD_BYTES:
         errors.append("rules/groundwork-state.md: exceeds 24,000 byte limit")
+    return errors
+
+
+def _validate_hook_handler(root: Path, ctx: str, handler: object, errors: list[str]) -> None:
+    if not isinstance(handler, dict):
+        errors.append(f"{ctx}: handler must be a JSON object")
+        return
+    htype = handler.get("type", "command")
+    if htype != "command":
+        errors.append(f"{ctx}: unsupported hook type {htype!r} (expected 'command')")
+    cmd = handler.get("command", "")
+    if not isinstance(cmd, str) or not cmd.strip():
+        errors.append(f"{ctx}: missing non-empty command")
+    else:
+        if "${PLUGIN_ROOT}" in cmd:
+            errors.append(f"{ctx}: command must not use ${{PLUGIN_ROOT}}; use relative ./scripts/... path")
+        match = re.search(r"(?:^|\s)(\./scripts/[A-Za-z0-9._/-]+)(?:\s|$)", cmd)
+        if not match:
+            errors.append(f"{ctx}: command must reference a relative ./scripts/... script: {cmd!r}")
+        else:
+            rel_script = match.group(1)
+            rel_parts = Path(rel_script).parts
+            if ".." in rel_parts:
+                errors.append(f"{ctx}: command script path must not traverse upward: {rel_script!r}")
+            else:
+                target = (root / rel_script).resolve()
+                try:
+                    target.relative_to(root.resolve())
+                except ValueError:
+                    errors.append(f"{ctx}: target script escapes plugin root: {rel_script!r}")
+                else:
+                    if not target.is_file():
+                        errors.append(f"{ctx}: target script does not exist: {rel_script!r}")
+                    elif os.name == "posix" and not (target.stat().st_mode & 0o111):
+                        errors.append(f"{ctx}: target script lacks executable permission (0755): {rel_script!r}")
+    if "timeout" in handler:
+        timeout = handler["timeout"]
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+            errors.append(f"{ctx}: timeout must be a positive integer, got {timeout!r}")
+
+
+def check_hooks(root: Path) -> list[str]:
+    errors: list[str] = []
+    hooks_path = root / "hooks.json"
+    if not hooks_path.is_file():
+        return ["missing root hooks.json"]
+    try:
+        data = json.loads(read_text(hooks_path))
+    except json.JSONDecodeError as exc:
+        return [f"hooks.json invalid JSON: {exc}"]
+    if not isinstance(data, dict) or not data:
+        return ["hooks.json root must be a non-empty JSON object"]
+
+    bad_manifest_keys = sorted(FORBIDDEN_HOOK_MANIFEST_KEYS.intersection(data.keys()))
+    if bad_manifest_keys:
+        errors.append(f"hooks.json must not use manifest keys: {bad_manifest_keys}")
+
+    for group_name, spec in data.items():
+        if group_name in FORBIDDEN_HOOK_MANIFEST_KEYS:
+            continue
+        if not isinstance(spec, dict) or not spec:
+            errors.append(f"hooks.json[{group_name!r}]: hook group must be a non-empty object")
+            continue
+        for event_name, value in spec.items():
+            if event_name == "enabled":
+                if not isinstance(value, bool):
+                    errors.append(f"hooks.json[{group_name!r}].enabled must be boolean")
+                continue
+            if event_name in FLAT_HOOK_EVENTS:
+                if not isinstance(value, list) or not value:
+                    errors.append(f"hooks.json[{group_name!r}].{event_name}: must be a non-empty flat handler array")
+                    continue
+                for idx, item in enumerate(value):
+                    ctx = f"hooks.json[{group_name!r}].{event_name}[{idx}]"
+                    if isinstance(item, dict) and ("matcher" in item or "hooks" in item):
+                        errors.append(
+                            f"{ctx}: {event_name} uses a flat handler array and must NOT wrap 'matcher'/'hooks'"
+                        )
+                        continue
+                    _validate_hook_handler(root, ctx, item, errors)
+            elif event_name in GROUPED_HOOK_EVENTS:
+                if not isinstance(value, list) or not value:
+                    errors.append(f"hooks.json[{group_name!r}].{event_name}: must be a non-empty matcher group array")
+                    continue
+                for idx, group in enumerate(value):
+                    gctx = f"hooks.json[{group_name!r}].{event_name}[{idx}]"
+                    if not isinstance(group, dict):
+                        errors.append(f"{gctx}: matcher group must be an object")
+                        continue
+                    if not isinstance(group.get("matcher"), str):
+                        errors.append(f"{gctx}: missing string 'matcher'")
+                    sub_hooks = group.get("hooks")
+                    if not isinstance(sub_hooks, list) or not sub_hooks:
+                        errors.append(f"{gctx}: missing non-empty 'hooks' array")
+                        continue
+                    for hidx, item in enumerate(sub_hooks):
+                        _validate_hook_handler(root, f"{gctx}.hooks[{hidx}]", item, errors)
+            else:
+                errors.append(f"hooks.json[{group_name!r}]: unrecognized hook event {event_name!r}")
+    return errors
+
+
+def check_script_permissions(root: Path) -> list[str]:
+    if os.name != "posix":
+        return []
+    errors: list[str] = []
+    script_dirs: list[Path] = []
+    root_scripts = root / "scripts"
+    if root_scripts.is_dir():
+        script_dirs.append(root_scripts)
+    skills_dir = root / "skills"
+    if skills_dir.is_dir():
+        script_dirs.extend(sorted(p for p in skills_dir.glob("*/scripts") if p.is_dir()))
+    for sdir in script_dirs:
+        for path in sorted(sdir.iterdir()):
+            if not path.is_file() or path.suffix.lower() not in EXECUTABLE_SCRIPT_SUFFIXES:
+                continue
+            if not (path.stat().st_mode & 0o111):
+                errors.append(f"{path.relative_to(root)}: executable script lacks +x permission (0755)")
     return errors
 
 
@@ -370,6 +498,8 @@ def run_all(root: Path, check_release_tag: bool = False) -> dict[str, list[str]]
         "skills": check_skills(root),
         "agents": check_agents(root),
         "rules": check_rules(root),
+        "hooks": check_hooks(root),
+        "script-permissions": check_script_permissions(root),
         "resources-json": check_resources_json(root),
         "readme-and-examples": check_readme_and_examples(root),
         "relative-links": check_relative_links(root),

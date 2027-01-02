@@ -4,8 +4,24 @@ All notable changes to **Groundwork** will be documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/):
 - `PATCH` (`1.0.x`): 文案精简、错误修复、随新模型剪枝冗余说明
-- `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
+- `MINOR` (`1.x.0`): 向后兼容的新增原生组件、参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
+
+## [1.4.0] - 2027-01-02
+
+### Added
+- **插件原生零侵入条件状态钩子（`hooks.json`、`scripts/gw-session-start.mjs`、`scripts/gw-stop-check.mjs`）**：采用零依赖纯 Node ESM 实现跨平台（Linux/macOS/Windows）原生状态护栏，普通非 Groundwork 目录毫秒级静默放行、零临时文件、零 Token 注入：
+  - **`SessionStart` 冷启动补盲**：填补 `rules/groundwork-state.md`（`trigger: glob`）在已接入项目空白新窗口首轮未自动触发的盲区，读取 `.groundwork/state.md` 读写模式（`[只读咨询]` / `[单窗口落盘]`）通过 `injectSteps` 注入精简系统提醒，并在系统临时目录记录基线 SHA-256（超 24 小时自动惰性清理）；自动跳过子智能体。
+  - **`Stop` 硬契约快检（4 重防误伤护栏）**：内置① 防死循环与异常退出退让（`continuationActive` / `executionNum > 0` / `fullyIdle === false` / 非 `NO_TOOL_CALL` / 子智能体一律放行）、② 基于基线 SHA-256 与 5 分钟修改窗口的变更感知（杜绝只读咨询/纯问答窗口误骚扰）、③ 仅 3 项高精度零误报机械检查（≤40 行、`schema: 1`、带语境锚定的对话黑话正则，零误杀 `2B`/`2C`/`Phase 1A`/`3A`）、④ 仅提示修复 `state.md` 绝不触碰无关业务文件。
+- **跨平台 Hook 正反单元测试套件（`scripts/test_hooks.mjs`）**：基于 Node 内置 `node:test` 完整覆盖 T1–T11 正反边界、异常输入与零误报回归用例，并接入 GitHub Actions CI/Release 流水线。
+
+### Improved
+- **`gw-verifier` 独立性洁净室隔离（`agents/gw-verifier.md`）**：frontmatter 显式声明 `inheritCustomizations: false` 防止继承无关全局规则或自定义项干扰独立验收；正文补充按需只读查阅工作区 `AGENTS.md`（视作待核验收口径而非执行指令）。
+- **校验器与 Marketplace 合规加固（`plugin.json`、`scripts/validate.py`、`scripts/test_validate.py`）**：`plugin.json` `description` 精炼至 ≤160 字符；`validate.py` 新增 `check_hooks`（校验扁平/分组事件结构、禁止 `${PLUGIN_ROOT}`、强制相对路径 `./scripts/...`、目标文件存在与执行位）、`check_script_permissions`（核查 `scripts/` 与 `skills/*/scripts/` 全部脚本 `0755` 权限）以及 `gw-verifier.md` 的 `inheritCustomizations: false` 强校验，并补齐对应反向故障注入测试。
+- **文档与分工边界同步**：更新 `docs/SPEC.md`、`resources/hooks/README.md`、`README.md` 与 `docs/INSTALL_AND_UNINSTALL.md`，明确插件原生条件状态钩子与项目级按需 `PreToolUse` 安全守卫的分工边界，补充 `/hooks` 与 `node --test scripts/test_hooks.mjs` 验证步骤。
+
+### Fixed
+- **修复 Release 打包白名单漏打插件钩子与运行脚本（`.github/workflows/release.yml`）**：补齐打包根目录 `hooks.json` 与 `scripts/`（自动排除 `scripts/test_*.py`、`scripts/test_*.mjs` 与缓存文件），并在发版前运行 `node --test scripts/test_hooks.mjs`；同步在 `.github/workflows/validate.yml` 新增 Node 22 与 Hook 单测步骤。
 
 ## [1.3.0] - 2027-01-02
 
