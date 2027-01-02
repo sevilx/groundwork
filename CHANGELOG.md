@@ -7,6 +7,16 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增原生组件、参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.5.0] - 2027-01-02
+
+### Added
+- **GitHub Actions 双系统 CI 矩阵（`.github/workflows/validate.yml`）**：扩展为 `ubuntu-latest` + `windows-latest` 双系统矩阵（`fail-fast: false`），消除仅限 bash 的语法并统一设置 `PYTHONDONTWRITEBYTECODE=1`、`PYTHONUTF8=1` 与跨平台子进程断言，确保 `validate.py`、`test_validate.py`、`test_hooks.mjs`、`compare.py` 与全部 7 套演练场在 Linux 与 Windows 双端稳定通过。
+- **多仓只读版本巡检模式（`scripts/sync_to_project.py --check-list`）**：保留单目录默认 `--dry-run` 向后兼容，新增 `--check-list <私有清单文件>` 只读批量巡检多个业务仓的 `.agents/plugins/groundwork` 锁版本与当前插件版本对照表（支持 `#` 注释、空清单、缺失目录与损坏清单容错）；显式拦截 `--check-list` 与 `--apply` 同用，严禁批量自动覆写。
+
+### Improved
+- **Monorepo 多工作区控制面精细提示与快照防覆盖（`scripts/gw-session-start.mjs`、`scripts/gw-stop-check.mjs`）**：保持 O(1) 顶层检查绝不扫全盘；当 `workspacePaths` 含多个根目录且多处均含 `.groundwork/state.md` 时，`SessionStart` 清晰列出全部命中的根控制面路径及各自读写模式，并按路径独立保存基线 SHA-256（同会话连续调用合并而非互相覆盖）；`Stop` 钩子同步支持多工作区按各自基线做变更感知与精准提示；非 Groundwork 目录依然零临时文件毫秒级静默放行。
+- **跨平台单测加固（`scripts/test_hooks.mjs`、`scripts/test_validate.py`、`scripts/validate.py`）**：补齐 T12–T15 多工作区与 O(1) 非递归边界单测、以及 `--check-list` 正反边界与防批量覆写单测；子进程测试统一显式 UTF-8 编码与环境变量，增强 `parse_frontmatter` 的 CRLF 兼容。
+
 ## [1.4.0] - 2027-01-02
 
 ### Added

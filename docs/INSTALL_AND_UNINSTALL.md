@@ -53,7 +53,7 @@ rm -rf .agents/plugins/groundwork/.git
 1. 在聊天框输入 `/`：应能看到 `/gw-align`、`/gw-reframe`、`/gw-pilot`、`/gw-untangle`、`/gw-verify`、`/gw-distill` 共 6 条技能命令。
 2. 在 CLI 中运行 `agy agents`（或在 App 中打开 **Plugins > Installed > Groundwork > Agents**）：应能看到只读验收专家 `gw-verifier`。
 3. 打开 **Antigravity App > Plugins > Installed > Groundwork**：页面顶部应显示 3 个可点击的中文开场引导按钮（`suggestedPrompts`）。
-4. 在 CLI 中运行 `/hooks`（或在本仓库根目录执行 `agy plugin validate --strict --json .` 与 `node --test scripts/test_hooks.mjs`）：应能看到 `groundwork-state-hooks`（包含 `SessionStart` 与 `Stop` 两个跨平台 Node 条件钩子；在无 `.groundwork/state.md` 的普通工作区中零注入、零报错、零副作用）。
+4. 在 CLI 中运行 `/hooks`（或在本仓库根目录执行 `agy plugin validate --strict --json .` 与 `node --test scripts/test_hooks.mjs`）：应能看到 `groundwork-state-hooks`（包含 `SessionStart` 与 `Stop` 两个跨平台 Node 条件钩子；保持 O(1) 顶层检查不扫全盘，支持 Monorepo 多工作区提示且在无 `.groundwork/state.md` 的普通工作区中零注入、零报错、零副作用）。
 
 ---
 
@@ -128,22 +128,27 @@ agy plugin uninstall groundwork
 agy plugin install https://github.com/sevilx/groundwork
 ```
 
-### 项目级锁版本原地小步升级（`.agents/plugins/groundwork/`）
+### 项目级锁版本原地小步升级与多仓只读版本巡检（`.agents/plugins/groundwork/`）
 
-如果你的生产仓库采用了「方式 3（项目级锁版本镜像）」，推荐使用仓库自带的纯标准库脚本 `scripts/sync_to_project.py` 原地升级：自动排除 `.git`、`__pycache__`、`.tmp`、`dist` 与 `.groundwork-deny.local`，展示版本变化，并只读扫描业务仓内引用旧版本号的精确 `文件:行号` 供人工核对（**绝不自动篡改业务文件**）：
+如果你的生产仓库采用了「方式 3（项目级锁版本镜像）」，推荐使用仓库自带的纯标准库脚本 `scripts/sync_to_project.py`：
+- **单仓同步**：自动排除 `.git`、`__pycache__`、`.tmp`、`dist` 与 `.groundwork-deny.local`，展示版本变化，并只读扫描业务仓内引用旧版本号的精确 `文件:行号` 供人工核对（**绝不自动篡改业务文件**）；
+- **多仓只读版本巡检（`--check-list`）**：读取你本机私有清单文件（每行一个项目路径，支持 `#` 注释与空行，**切勿提交入 Git**），一次性输出各项目锁版本 vs 当前插件版本对照表（**严格只读，显式拒绝与 `--apply` 同用，严禁批量自动覆写**）。
 
 ```bash
-# 1. 先只读预演（默认 dry-run，不写任何文件）
+# 0. 可选：只读巡检本机多个锁版本仓库（严禁将私有清单提交入 Git）
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py --check-list ~/my-groundwork-repos.txt
+
+# 1. 对需要升级的单个仓库先做只读预演（默认 dry-run，不写任何文件）
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py /path/to/your-project
 
-# 2. 确认版本号变化与旧版本引用提示后，加 --apply 正式镜像
+# 2. 确认版本号变化与旧版本引用提示后，加 --apply 正式镜像该单仓
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py /path/to/your-project --apply
 ```
 
 ### 回滚到指定历史版本（Git Tag）
 
 ```bash
-git clone --branch v1.3.0 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.3.0
+git clone --branch v1.4.0 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.4.0
 agy plugin uninstall groundwork
-agy plugin install /tmp/groundwork-v1.3.0
+agy plugin install /tmp/groundwork-v1.4.0
 ```

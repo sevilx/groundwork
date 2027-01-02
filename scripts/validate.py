@@ -80,7 +80,7 @@ def read_text(path: Path) -> str:
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, object], str]:
-    match = re.match(r"^---\n(.*?)\n---\n?(.*)$", text, re.S)
+    match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n?(.*)$", text, re.S)
     if not match:
         return {}, text
     raw_yaml, body = match.group(1), match.group(2)

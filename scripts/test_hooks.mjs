@@ -3,7 +3,7 @@
  * Positive and negative stdin/stdout unit tests for Groundwork native hooks
  * (pure Node built-ins via node:test, zero external dependencies).
  *
- * Covers T1..T11 from the v1.4.0 verification matrix.
+ * Covers T1..T15 (v1.4.0 baseline + v1.5.0 multi-workspace O(1) & snapshot non-overwrite matrix).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -27,7 +27,7 @@ function runHook(scriptPath, rawInput) {
     cwd: REPO_ROOT,
     input,
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 10000,
   });
   assert.equal(res.error, undefined, `hook spawn failed: ${res.error}`);
   assert.equal(res.status, 0, `expected exit 0, got ${res.status}, stderr=${res.stderr}`);
@@ -388,5 +388,131 @@ test("T11: Empty stdin or invalid JSON never crashes and fails open cleanly", ()
     assert.deepEqual(startOut, {});
     const stopOut = runHook(STOP_CHECK_SCRIPT, badInput);
     assert.deepEqual(stopOut, { decision: "allow" });
+  }
+});
+
+test("T12: SessionStart lists all matched root control planes across multi-root workspacePaths without overwriting snapshots", () => {
+  const wsA = makeTempWorkspace("t12-a");
+  const wsB = makeTempWorkspace("t12-b");
+  const wsEmpty = makeTempWorkspace("t12-empty");
+  const conv = uniqueConvId("t12");
+  const contentA = "---\nschema: 1\nsession_mode: read-only-advisory\n---\n# Repo A\n";
+  const contentB = "---\nschema: 1\nsession_mode: single-window-write\n---\n# Repo B\n";
+  try {
+    const pathA = writeState(wsA, contentA);
+    const pathB = writeState(wsB, contentB);
+    const out = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      rootConversationId: conv,
+      cwd: wsA,
+      workspacePaths: [wsA, wsEmpty, wsB],
+    });
+    assert.ok(Array.isArray(out.injectSteps) && out.injectSteps.length === 1);
+    const msg = out.injectSteps[0]?.systemMessage?.systemMessage;
+    assert.equal(typeof msg, "string");
+    assert.match(msg, /命中 2 份/);
+    assert.ok(msg.includes(".groundwork/state.md"), `expected primary path in message: ${msg}`);
+    assert.ok(msg.includes(path.join(wsB, ".groundwork", "state.md")), `expected secondary path in message: ${msg}`);
+    assert.match(msg, /只读咨询/);
+    assert.match(msg, /单窗口落盘/);
+
+    const snap = JSON.parse(fs.readFileSync(snapshotFileFor(conv), "utf8"));
+    assert.ok(Array.isArray(snap.states) && snap.states.length === 2);
+    const hashA = crypto.createHash("sha256").update(contentA, "utf8").digest("hex");
+    const hashB = crypto.createHash("sha256").update(contentB, "utf8").digest("hex");
+    const mapByPath = new Map(snap.states.map((s) => [path.resolve(s.statePath), s.sha256]));
+    assert.equal(mapByPath.get(path.resolve(pathA)), hashA);
+    assert.equal(mapByPath.get(path.resolve(pathB)), hashB);
+  } finally {
+    cleanupPaths(wsA, wsB, wsEmpty, snapshotFileFor(conv));
+  }
+});
+
+test("T13: SessionStart keeps O(1) top-level check and does NOT scan nested subdirectories", () => {
+  const ws = makeTempWorkspace("t13");
+  const nested = path.join(ws, "packages", "sub-app");
+  const conv = uniqueConvId("t13");
+  try {
+    writeState(nested, "---\nschema: 1\nsession_mode: read-only-advisory\n---\n# Nested\n");
+    const out = runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      cwd: ws,
+      workspacePaths: [ws],
+    });
+    assert.deepEqual(out, {});
+    assert.equal(fs.existsSync(snapshotFileFor(conv)), false);
+  } finally {
+    cleanupPaths(ws, snapshotFileFor(conv));
+  }
+});
+
+test("T14: Sequential SessionStart calls with the same conversationId merge snapshots instead of overwriting", () => {
+  const wsA = makeTempWorkspace("t14-a");
+  const wsB = makeTempWorkspace("t14-b");
+  const conv = uniqueConvId("t14");
+  const contentA = "---\nschema: 1\n---\n# A\n";
+  const contentB = "---\nschema: 1\n---\n# B\n";
+  try {
+    const pathA = writeState(wsA, contentA);
+    const pathB = writeState(wsB, contentB);
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: wsA, workspacePaths: [wsA] });
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: wsB, workspacePaths: [wsB] });
+
+    const snap = JSON.parse(fs.readFileSync(snapshotFileFor(conv), "utf8"));
+    assert.ok(Array.isArray(snap.states) && snap.states.length === 2);
+    const hashA = crypto.createHash("sha256").update(contentA, "utf8").digest("hex");
+    const hashB = crypto.createHash("sha256").update(contentB, "utf8").digest("hex");
+    const mapByPath = new Map(snap.states.map((s) => [path.resolve(s.statePath), s.sha256]));
+    assert.equal(mapByPath.get(path.resolve(pathA)), hashA);
+    assert.equal(mapByPath.get(path.resolve(pathB)), hashB);
+  } finally {
+    cleanupPaths(wsA, wsB, snapshotFileFor(conv));
+  }
+});
+
+test("T15: Multi-root Stop hook allows unchanged invalid roots and blocks only the modified violating root", () => {
+  const wsA = makeTempWorkspace("t15-a");
+  const wsB = makeTempWorkspace("t15-b");
+  const conv = uniqueConvId("t15");
+  try {
+    // Pre-existing invalid state in wsA, valid state in wsB
+    const preInvalidA = Array.from({ length: 45 }, (_, i) => `- pre-existing ${i + 1}`).join("\n");
+    writeState(wsA, preInvalidA);
+    writeState(wsB, "---\nschema: 1\n---\n- valid baseline B\n");
+
+    runHook(SESSION_START_SCRIPT, {
+      conversationId: conv,
+      cwd: wsA,
+      workspacePaths: [wsA, wsB],
+    });
+
+    // Neither modified -> Stop must allow despite wsA being pre-existing invalid
+    const allowOut = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: wsA,
+      workspacePaths: [wsA, wsB],
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.deepEqual(allowOut, { decision: "allow" });
+
+    // Modify only wsB to contain shorthand violation -> Stop must block citing wsB only
+    writeState(wsB, "---\nschema: 1\n---\n- 按 2B 执行\n");
+    const blockOut = runHook(STOP_CHECK_SCRIPT, {
+      conversationId: conv,
+      cwd: wsA,
+      workspacePaths: [wsA, wsB],
+      executionNum: 0,
+      continuationActive: false,
+      fullyIdle: true,
+      terminationReason: "NO_TOOL_CALL",
+    });
+    assert.equal(blockOut.decision, "continue");
+    assert.ok(blockOut.reason.includes(path.join(wsB, ".groundwork", "state.md")));
+    assert.doesNotMatch(blockOut.reason, /行数超限/);
+  } finally {
+    cleanupPaths(wsA, wsB, snapshotFileFor(conv));
   }
 });

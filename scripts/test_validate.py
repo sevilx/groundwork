@@ -308,6 +308,7 @@ class TestHelpers(unittest.TestCase):
             env = dict(os.environ)
             env["ANTIGRAVITY_EXECUTABLE_DATA_DIR"] = str(state_dir)
             env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["PYTHONUTF8"] = "1"
             proc = subprocess.run(
                 [
                     sys.executable,
@@ -322,6 +323,7 @@ class TestHelpers(unittest.TestCase):
                 ],
                 env=env,
                 text=True,
+                encoding="utf-8",
                 capture_output=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -333,12 +335,12 @@ class TestHelpers(unittest.TestCase):
 
     def test_sandbox_07_self_check_and_verify_paths(self) -> None:
         verifier = ROOT / "examples" / "07-legacy-ledger-governance" / "verify_case.py"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        r_self = subprocess.run([sys.executable, "-B", str(verifier), "--self-check"], env=env, text=True, capture_output=True)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+        r_self = subprocess.run([sys.executable, "-B", str(verifier), "--self-check"], env=env, text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(r_self.returncode, 0, r_self.stdout + r_self.stderr)
 
         # Unmodified fixture must fail verification mode
-        r_fail = subprocess.run([sys.executable, "-B", str(verifier)], env=env, text=True, capture_output=True)
+        r_fail = subprocess.run([sys.executable, "-B", str(verifier)], env=env, text=True, encoding="utf-8", capture_output=True)
         self.assertEqual(r_fail.returncode, 1)
 
         # Remediated copy in temp dir must pass
@@ -356,33 +358,33 @@ class TestHelpers(unittest.TestCase):
                 "---\nschema: 1\n---\n- 目标：星海贸易台账治理\n- 红线：原件只读，禁写备注列\n",
                 encoding="utf-8",
             )
-            r_pass = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, capture_output=True)
+            r_pass = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_pass.returncode, 0, r_pass.stdout + r_pass.stderr)
 
             # Ephemeral shorthand in state.md must be rejected
             (gw_dir / "state.md").write_text("---\nschema: 1\n---\n- 按 1A 执行\n", encoding="utf-8")
-            r_short = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, capture_output=True)
+            r_short = subprocess.run([sys.executable, "-B", str(verifier), "--target", str(dest)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_short.returncode, 1)
             self.assertIn("黑话", r_short.stdout)
 
     def test_sandbox_04_whitelist_gitignore_order(self) -> None:
         verifier = ROOT / "examples" / "04-privacy-vault-archive" / "verify_case.py"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
         with tempfile.TemporaryDirectory() as td:
             bad_gi = Path(td) / "bad.gitignore"
             bad_gi.write_text("*\n.groundwork/\n.groundwork/**\n!*/\n!*.md\n", encoding="utf-8")
-            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(bad_gi)], env=env, text=True, capture_output=True)
+            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(bad_gi)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_bad.returncode, 1)
             self.assertIn("规则顺序错误", r_bad.stdout)
 
             good_gi = Path(td) / "good.gitignore"
             good_gi.write_text("*\n!*/\n!*.md\n.groundwork/\n.groundwork/**\n", encoding="utf-8")
-            r_good = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(good_gi)], env=env, text=True, capture_output=True)
+            r_good = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(good_gi)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_good.returncode, 0, r_good.stdout + r_good.stderr)
 
     def test_sandbox_06_quote_balance_regression(self) -> None:
         verifier = ROOT / "examples" / "06-network-ops-safe" / "verify_case.py"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
         with tempfile.TemporaryDirectory() as td:
             safe_rsc = Path(td) / "safe.rsc"
             safe_rsc.write_text(
@@ -391,7 +393,7 @@ class TestHelpers(unittest.TestCase):
                 '/ip firewall filter add chain=forward in-interface=vlan56-lab out-interface-list=WAN action=accept comment="lab56: wan"\n',
                 encoding="utf-8",
             )
-            r_ok = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(safe_rsc)], env=env, text=True, capture_output=True)
+            r_ok = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(safe_rsc)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
 
             broken_rsc = Path(td) / "broken_quote.rsc"
@@ -400,7 +402,7 @@ class TestHelpers(unittest.TestCase):
                 '/ip firewall filter add chain=forward in-interface=vlan56-lab out-interface=bridge-lan action=drop comment="lab56: broken quote\n',
                 encoding="utf-8",
             )
-            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(broken_rsc)], env=env, text=True, capture_output=True)
+            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(broken_rsc)], env=env, text=True, encoding="utf-8", capture_output=True)
             self.assertEqual(r_bad.returncode, 1)
             self.assertIn("未成对的双引号", r_bad.stdout)
 
@@ -430,6 +432,112 @@ class TestHelpers(unittest.TestCase):
             self.assertFalse((pinned / "__pycache__").exists())
             # Must never auto-edit business files
             self.assertEqual(readme.read_text(encoding="utf-8"), orig_readme)
+
+    def test_sync_to_project_check_list_read_only_and_edge_cases(self) -> None:
+        script = ROOT / "scripts" / "sync_to_project.py"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+        current_ver = sync_to_project.read_plugin_version(ROOT)
+        self.assertIsNotNone(current_ver)
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            repo_current = base / "repo-current"
+            (repo_current / ".agents" / "plugins" / "groundwork").mkdir(parents=True)
+            (repo_current / ".agents" / "plugins" / "groundwork" / "plugin.json").write_text(
+                json.dumps({"name": "groundwork", "version": current_ver}), encoding="utf-8"
+            )
+
+            repo_old = base / "repo-old"
+            old_manifest = repo_old / ".agents" / "plugins" / "groundwork" / "plugin.json"
+            old_manifest.parent.mkdir(parents=True)
+            old_manifest.write_text(json.dumps({"name": "groundwork", "version": "1.2.1"}), encoding="utf-8")
+
+            repo_unpinned = base / "repo-unpinned"
+            repo_unpinned.mkdir()
+
+            repo_corrupt = base / "repo-corrupt"
+            (repo_corrupt / ".agents" / "plugins" / "groundwork").mkdir(parents=True)
+            (repo_corrupt / ".agents" / "plugins" / "groundwork" / "plugin.json").write_text("{bad-json", encoding="utf-8")
+
+            repo_missing = base / "does-not-exist"
+
+            list_file = base / "projects.txt"
+            list_file.write_text(
+                "\n".join([
+                    "# Private local repo list",
+                    "",
+                    str(repo_current),
+                    str(repo_old),
+                    str(repo_old),  # duplicate should be deduplicated
+                    str(repo_unpinned),
+                    str(repo_corrupt),
+                    str(repo_missing),
+                ]) + "\n",
+                encoding="utf-8",
+            )
+
+            # 1. API-level audit verification
+            report = sync_to_project.check_project_list(ROOT, list_file)
+            self.assertEqual(report["mode"], "check-list")
+            entries = report["entries"]
+            self.assertEqual(len(entries), 5)
+            status_by_proj = {Path(e["project"]).name: e["status"] for e in entries}
+            self.assertEqual(status_by_proj["repo-current"], "up-to-date")
+            self.assertEqual(status_by_proj["repo-old"], "outdated")
+            self.assertEqual(status_by_proj["repo-unpinned"], "not-pinned")
+            self.assertEqual(status_by_proj["repo-corrupt"], "invalid")
+            self.assertEqual(status_by_proj["does-not-exist"], "missing")
+
+            # 2. CLI read-only check-list succeeds and NEVER modifies outdated repo
+            r_ok = subprocess.run(
+                [sys.executable, "-B", str(script), "--check-list", str(list_file)],
+                env=env,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+            self.assertIn("CHECK-LIST · READ-ONLY", r_ok.stdout)
+            self.assertIn("outdated", r_ok.stdout)
+            self.assertIn("missing", r_ok.stdout)
+            self.assertIn("(无效)", r_ok.stdout)
+            self.assertEqual(sync_to_project.read_plugin_version(old_manifest.parent), "1.2.1")
+
+            # 3. Negative: combining --check-list with --apply MUST be hard-blocked (zero batch overwrite)
+            r_apply = subprocess.run(
+                [sys.executable, "-B", str(script), "--check-list", str(list_file), "--apply"],
+                env=env,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertNotEqual(r_apply.returncode, 0)
+            self.assertIn("--apply", r_apply.stderr)
+            self.assertEqual(sync_to_project.read_plugin_version(old_manifest.parent), "1.2.1")
+
+            # 4. Empty / comments-only list file succeeds gracefully
+            empty_list = base / "empty.txt"
+            empty_list.write_text("# comment only\n   \n", encoding="utf-8")
+            r_empty = subprocess.run(
+                [sys.executable, "-B", str(script), "--check-list", str(empty_list)],
+                env=env,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(r_empty.returncode, 0, r_empty.stdout + r_empty.stderr)
+            self.assertIn("巡检清单为空", r_empty.stdout)
+
+            # 5. Non-existent list file fails cleanly with exit code 1
+            r_missing_list = subprocess.run(
+                [sys.executable, "-B", str(script), "--check-list", str(base / "no-such-list.txt")],
+                env=env,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(r_missing_list.returncode, 1)
+            self.assertIn("不存在", r_missing_list.stderr)
 
 
 if __name__ == "__main__":

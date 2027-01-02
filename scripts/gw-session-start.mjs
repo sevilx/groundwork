@@ -3,12 +3,14 @@
  * Groundwork conditional SessionStart hook (zero dependencies, pure Node ESM).
  *
  * Behavior:
- * - Zero intrusion: if cwd/workspacePaths has no top-level .groundwork/state.md,
- *   or if running inside a subagent, or on empty/invalid stdin -> outputs {} and exits 0.
- * - When .groundwork/state.md exists:
- *   1. Records baseline SHA-256 snapshot in os.tmpdir()/groundwork-hook-state/<safeConversationId>.json
- *      (lazily pruning snapshots older than 24h) for Stop-hook change awareness.
- *   2. Emits a concise systemMessage reminder via injectSteps with detected read/write mode.
+ * - Zero intrusion: O(1) top-level check per cwd/workspacePaths root (never scans subdirectories).
+ *   If no top-level .groundwork/state.md exists, or inside a subagent, or on empty/invalid stdin
+ *   -> outputs {} with zero temp files and exits 0.
+ * - When one or more top-level .groundwork/state.md files exist:
+ *   1. Records per-path baseline SHA-256 snapshots in os.tmpdir()/groundwork-hook-state/<safeConversationId>.json
+ *      (merging by statePath to prevent overwrites, lazily pruning snapshots older than 24h).
+ *   2. Emits a concise systemMessage reminder via injectSteps listing all matched root control planes
+ *      and their detected read/write modes.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -44,6 +46,15 @@ function safeId(raw) {
   return cleaned;
 }
 
+function normalizePathKey(p) {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function samePath(a, b) {
+  return Boolean(a && b) && normalizePathKey(a) === normalizePathKey(b);
+}
+
 function collectRoots(payload) {
   const raw = [];
   if (typeof payload.cwd === "string" && payload.cwd.trim()) {
@@ -60,26 +71,28 @@ function collectRoots(payload) {
   const roots = [];
   for (const dir of raw) {
     const resolved = path.resolve(dir);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
+    const key = normalizePathKey(resolved);
+    if (!seen.has(key)) {
+      seen.add(key);
       roots.push(resolved);
     }
   }
   return roots;
 }
 
-function findStateFile(roots) {
+function findStateFiles(roots) {
+  const matches = [];
   for (const root of roots) {
     const statePath = path.join(root, ".groundwork", "state.md");
     try {
       if (fs.existsSync(statePath) && fs.statSync(statePath).isFile()) {
-        return { root, statePath };
+        matches.push({ root, statePath });
       }
     } catch {
       // Ignore unreadable candidate path
     }
   }
-  return null;
+  return matches;
 }
 
 function detectSessionMode(content) {
@@ -123,8 +136,14 @@ function detectSessionMode(content) {
   return "standard";
 }
 
-function writeSnapshot(conversationId, statePath, sha256) {
-  if (typeof conversationId !== "string" || !conversationId.trim()) {
+function formatModeTag(mode) {
+  if (mode === "read-only-advisory") return "[只读咨询]";
+  if (mode === "single-window-write") return "[单窗口落盘]";
+  return "默认协作模式";
+}
+
+function writeSnapshot(conversationId, entries) {
+  if (typeof conversationId !== "string" || !conversationId.trim() || !Array.isArray(entries) || entries.length === 0) {
     return;
   }
   try {
@@ -151,13 +170,52 @@ function writeSnapshot(conversationId, statePath, sha256) {
     }
 
     const filePath = path.join(stateDir, `${safeId(conversationId)}.json`);
+
+    // Merge with any existing snapshot entries for this conversationId to avoid overwriting other roots
+    const byStateKey = new Map();
+    if (fs.existsSync(filePath)) {
+      try {
+        const prev = JSON.parse(fs.readFileSync(filePath, "utf8"));
+        if (prev && typeof prev === "object") {
+          const prevList = Array.isArray(prev.states)
+            ? prev.states
+            : typeof prev.statePath === "string" && typeof prev.sha256 === "string"
+              ? [{ root: path.dirname(path.dirname(prev.statePath)), statePath: prev.statePath, existed: prev.existed !== false, sha256: prev.sha256 }]
+              : [];
+          for (const item of prevList) {
+            if (item && typeof item.statePath === "string" && typeof item.sha256 === "string") {
+              byStateKey.set(normalizePathKey(item.statePath), {
+                root: typeof item.root === "string" ? item.root : path.dirname(path.dirname(item.statePath)),
+                statePath: item.statePath,
+                existed: item.existed !== false,
+                sha256: item.sha256,
+              });
+            }
+          }
+        }
+      } catch {
+        // Ignore corrupt prior snapshot
+      }
+    }
+
+    for (const item of entries) {
+      byStateKey.set(normalizePathKey(item.statePath), {
+        root: item.root,
+        statePath: item.statePath,
+        existed: true,
+        sha256: item.sha256,
+      });
+    }
+
+    const primary = entries[0];
     const snapshot = {
-      version: 1,
+      version: 2,
       conversationId,
-      statePath,
+      statePath: primary.statePath,
       existed: true,
-      sha256,
+      sha256: primary.sha256,
       capturedAt: now,
+      states: Array.from(byStateKey.values()),
     };
     fs.writeFileSync(filePath, JSON.stringify(snapshot), "utf8");
   } catch {
@@ -200,43 +258,65 @@ async function main() {
     return;
   }
 
-  const found = findStateFile(roots);
-  if (!found) {
+  const matched = findStateFiles(roots);
+  if (matched.length === 0) {
     emitEmpty();
     return;
   }
-
-  let content;
-  try {
-    content = fs.readFileSync(found.statePath, "utf8");
-  } catch {
-    emitEmpty();
-    return;
-  }
-
-  const sha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
-  writeSnapshot(payload.conversationId, found.statePath, sha256);
 
   const primaryCwd =
     typeof payload.cwd === "string" && payload.cwd.trim() ? path.resolve(payload.cwd.trim()) : "";
-  const displayPath =
-    primaryCwd && found.root === primaryCwd
-      ? ".groundwork/state.md"
-      : path.join(found.root, ".groundwork", "state.md");
 
-  const mode = detectSessionMode(content);
-  let modeNote;
-  if (mode === "read-only-advisory") {
-    modeNote = "当前读写模式：[只读咨询]（未经用户明确授权，禁止直接改写业务文件）。";
-  } else if (mode === "single-window-write") {
-    modeNote = "当前读写模式：[单窗口落盘]（仅在本窗口串行落盘，结项时按需复位）。";
-  } else {
-    modeNote = "当前读写模式：默认协作模式（遵循控制面内锁定的红线与验收约定）。";
+  const entries = [];
+  for (const item of matched) {
+    let content;
+    try {
+      content = fs.readFileSync(item.statePath, "utf8");
+    } catch {
+      continue;
+    }
+    const sha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
+    const displayPath = samePath(item.root, primaryCwd)
+      ? ".groundwork/state.md"
+      : path.join(item.root, ".groundwork", "state.md");
+    const mode = detectSessionMode(content);
+    entries.push({
+      root: item.root,
+      statePath: item.statePath,
+      displayPath,
+      sha256,
+      mode,
+    });
   }
 
-  const message =
-    `[Groundwork] 当前工作区已启用 Groundwork 控制面（${displayPath}）。` +
-    `动工前请先只读查阅 ${displayPath} 与 rules/groundwork-state.md；${modeNote}`;
+  if (entries.length === 0) {
+    emitEmpty();
+    return;
+  }
+
+  writeSnapshot(payload.conversationId, entries);
+
+  let message;
+  if (entries.length === 1) {
+    const only = entries[0];
+    let modeNote;
+    if (only.mode === "read-only-advisory") {
+      modeNote = "当前读写模式：[只读咨询]（未经用户明确授权，禁止直接改写业务文件）。";
+    } else if (only.mode === "single-window-write") {
+      modeNote = "当前读写模式：[单窗口落盘]（仅在本窗口串行落盘，结项时按需复位）。";
+    } else {
+      modeNote = "当前读写模式：默认协作模式（遵循控制面内锁定的红线与验收约定）。";
+    }
+    message =
+      `[Groundwork] 当前工作区已启用 Groundwork 控制面（${only.displayPath}）。` +
+      `动工前请先只读查阅 ${only.displayPath} 与 rules/groundwork-state.md；${modeNote}`;
+  } else {
+    const lines = entries.map((e) => `- ${e.displayPath}（读写模式：${formatModeTag(e.mode)}）`);
+    message =
+      `[Groundwork] 检测到当前多工作区命中 ${entries.length} 份 Groundwork 控制面：\n` +
+      `${lines.join("\n")}\n` +
+      "动工前请先只读查阅目标子项目对应的 .groundwork/state.md 与 rules/groundwork-state.md，确认操作归属与读写边界，切勿跨仓误改或混写状态。";
+  }
 
   process.stdout.write(
     `${JSON.stringify({

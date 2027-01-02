@@ -53,6 +53,15 @@ function safeId(raw) {
   return cleaned;
 }
 
+function normalizePathKey(p) {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function samePath(a, b) {
+  return Boolean(a && b) && normalizePathKey(a) === normalizePathKey(b);
+}
+
 function collectRoots(payload) {
   const raw = [];
   if (typeof payload.cwd === "string" && payload.cwd.trim()) {
@@ -69,26 +78,28 @@ function collectRoots(payload) {
   const roots = [];
   for (const dir of raw) {
     const resolved = path.resolve(dir);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
+    const key = normalizePathKey(resolved);
+    if (!seen.has(key)) {
+      seen.add(key);
       roots.push(resolved);
     }
   }
   return roots;
 }
 
-function findStateFile(roots) {
+function findStateFiles(roots) {
+  const matches = [];
   for (const root of roots) {
     const statePath = path.join(root, ".groundwork", "state.md");
     try {
       if (fs.existsSync(statePath) && fs.statSync(statePath).isFile()) {
-        return { root, statePath };
+        matches.push({ root, statePath });
       }
     } catch {
       // Ignore unreadable candidate path
     }
   }
-  return null;
+  return matches;
 }
 
 function readSnapshot(conversationId) {
@@ -105,6 +116,34 @@ function readSnapshot(conversationId) {
   } catch {
     return null;
   }
+}
+
+function findBaselineSha256(snapshot, statePath) {
+  if (!snapshot || typeof snapshot !== "object") {
+    return null;
+  }
+  if (Array.isArray(snapshot.states)) {
+    for (const entry of snapshot.states) {
+      if (
+        entry &&
+        entry.existed === true &&
+        typeof entry.statePath === "string" &&
+        typeof entry.sha256 === "string" &&
+        samePath(entry.statePath, statePath)
+      ) {
+        return entry.sha256;
+      }
+    }
+  }
+  if (
+    snapshot.existed === true &&
+    typeof snapshot.statePath === "string" &&
+    typeof snapshot.sha256 === "string" &&
+    samePath(snapshot.statePath, statePath)
+  ) {
+    return snapshot.sha256;
+  }
+  return null;
 }
 
 function splitLines(text) {
@@ -194,60 +233,80 @@ async function main() {
     return;
   }
 
-  const found = findStateFile(roots);
-  if (!found) {
+  const matched = findStateFiles(roots);
+  if (matched.length === 0) {
     emitAllow();
     return;
   }
 
-  let content;
-  let stat;
-  try {
-    content = fs.readFileSync(found.statePath, "utf8");
-    stat = fs.statSync(found.statePath);
-  } catch {
-    emitAllow();
-    return;
-  }
-
-  // Guardrail 2: Change awareness
-  const currentSha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
   const snapshot = readSnapshot(payload.conversationId);
-  if (snapshot) {
-    const sameTarget =
-      typeof snapshot.statePath === "string" &&
-      path.resolve(snapshot.statePath) === path.resolve(found.statePath);
-    if (snapshot.existed === true && sameTarget && snapshot.sha256 === currentSha256) {
-      emitAllow();
-      return;
-    }
-  } else {
-    const ageMs = Date.now() - stat.mtimeMs;
-    if (ageMs > RECENT_MTIME_WINDOW_MS) {
-      emitAllow();
-      return;
-    }
-  }
-
-  // Guardrail 3: High-precision mechanical check
-  const violations = checkStateContract(content);
-  if (violations.length === 0) {
-    emitAllow();
-    return;
-  }
-
-  // Guardrail 4: Restrained reason targeting only state.md
   const primaryCwd =
     typeof payload.cwd === "string" && payload.cwd.trim() ? path.resolve(payload.cwd.trim()) : "";
-  const displayPath =
-    primaryCwd && found.root === primaryCwd
-      ? ".groundwork/state.md"
-      : path.join(found.root, ".groundwork", "state.md");
 
-  const reason =
-    `[Groundwork] 检测到本轮新建或修改的 ${displayPath} 未通过硬契约检查：\n` +
-    violations.map((v) => `- ${v}`).join("\n") +
-    `\n请仅修复 ${displayPath} 至合规状态，切勿修改其他无关业务文件。`;
+  const failedTargets = [];
+  for (const item of matched) {
+    let content;
+    let stat;
+    try {
+      content = fs.readFileSync(item.statePath, "utf8");
+      stat = fs.statSync(item.statePath);
+    } catch {
+      continue;
+    }
+
+    // Guardrail 2: Change awareness (per statePath baseline)
+    const currentSha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
+    const baselineSha256 = findBaselineSha256(snapshot, item.statePath);
+    if (baselineSha256 !== null) {
+      if (baselineSha256 === currentSha256) {
+        continue;
+      }
+    } else if (!snapshot) {
+      const ageMs = Date.now() - stat.mtimeMs;
+      if (ageMs > RECENT_MTIME_WINDOW_MS) {
+        continue;
+      }
+    } else {
+      // Snapshot exists for this conversation, but this statePath was absent at SessionStart
+      // (newly created during session) -> still guard by recent mtime window if needed
+      const ageMs = Date.now() - stat.mtimeMs;
+      if (ageMs > RECENT_MTIME_WINDOW_MS) {
+        continue;
+      }
+    }
+
+    // Guardrail 3: High-precision mechanical check
+    const violations = checkStateContract(content);
+    if (violations.length > 0) {
+      const displayPath = samePath(item.root, primaryCwd)
+        ? ".groundwork/state.md"
+        : path.join(item.root, ".groundwork", "state.md");
+      failedTargets.push({ displayPath, violations });
+    }
+  }
+
+  if (failedTargets.length === 0) {
+    emitAllow();
+    return;
+  }
+
+  // Guardrail 4: Restrained reason targeting only violating state.md file(s)
+  let reason;
+  if (failedTargets.length === 1) {
+    const only = failedTargets[0];
+    reason =
+      `[Groundwork] 检测到本轮新建或修改的 ${only.displayPath} 未通过硬契约检查：\n` +
+      only.violations.map((v) => `- ${v}`).join("\n") +
+      `\n请仅修复 ${only.displayPath} 至合规状态，切勿修改其他无关业务文件。`;
+  } else {
+    const blocks = failedTargets.map(
+      (t) => `${t.displayPath}:\n${t.violations.map((v) => `  - ${v}`).join("\n")}`
+    );
+    reason =
+      `[Groundwork] 检测到本轮新建或修改的 ${failedTargets.length} 份控制面未通过硬契约检查：\n` +
+      `${blocks.join("\n")}\n` +
+      "请仅修复上述 .groundwork/state.md 至合规状态，切勿修改其他无关业务文件。";
+  }
 
   emitContinue(reason);
 }

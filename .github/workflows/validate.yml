@@ -7,7 +7,14 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUTF8: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,27 +30,18 @@ jobs:
           node-version: "22"
 
       - name: Run Groundwork repository validator
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py
+        run: python -B scripts/validate.py
 
       - name: Run validator unit & negative fault tests
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
+        run: python -B -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Run native hook unit tests
         run: node --test scripts/test_hooks.mjs
 
       - name: Smoke-test compare.py helper
         run: |
-          PYTHONDONTWRITEBYTECODE=1 python3 -B skills/gw-distill/scripts/compare.py --full 84 85 86 --short 79 80 81 --probes ok
-          PYTHONDONTWRITEBYTECODE=1 python3 -B skills/gw-distill/scripts/compare.py --full 80 80 80 --short 80 80 80 --probes regressed
+          python -B -c "import subprocess, sys; cmds = [[sys.executable, '-B', 'skills/gw-distill/scripts/compare.py', '--full', '84', '85', '86', '--short', '79', '80', '81', '--probes', 'ok'], [sys.executable, '-B', 'skills/gw-distill/scripts/compare.py', '--full', '80', '80', '80', '--short', '80', '80', '80', '--probes', 'regressed']]; [subprocess.run(c, check=True) for c in cmds]"
 
       - name: Sanity-check example sandbox referees
         run: |
-          PYTHONDONTWRITEBYTECODE=1 python3 -B examples/02-ops-automation/verify_case.py --self-check
-          PYTHONDONTWRITEBYTECODE=1 python3 -B examples/04-privacy-vault-archive/verify_case.py --self-check
-          PYTHONDONTWRITEBYTECODE=1 python3 -B examples/05-ppt-and-outreach-draft/verify_case.py --self-check
-          PYTHONDONTWRITEBYTECODE=1 python3 -B examples/07-legacy-ledger-governance/verify_case.py --self-check
-          # Sandboxes 01, 03, 06, 07 intentionally fail on unmodified buggy/unsafe fixtures
-          ! PYTHONDONTWRITEBYTECODE=1 python3 -B examples/01-tool-project/verify_case.py
-          ! PYTHONDONTWRITEBYTECODE=1 python3 -B examples/03-server-ops-safe/verify_case.py
-          ! PYTHONDONTWRITEBYTECODE=1 python3 -B examples/06-network-ops-safe/verify_case.py
-          ! PYTHONDONTWRITEBYTECODE=1 python3 -B examples/07-legacy-ledger-governance/verify_case.py
+          python -B -c "import subprocess, sys; pass_cases = [['examples/02-ops-automation/verify_case.py', '--self-check'], ['examples/04-privacy-vault-archive/verify_case.py', '--self-check'], ['examples/05-ppt-and-outreach-draft/verify_case.py', '--self-check'], ['examples/07-legacy-ledger-governance/verify_case.py', '--self-check']]; fail_cases = [['examples/01-tool-project/verify_case.py'], ['examples/03-server-ops-safe/verify_case.py'], ['examples/06-network-ops-safe/verify_case.py'], ['examples/07-legacy-ledger-governance/verify_case.py']]; [subprocess.run([sys.executable, '-B', *c], check=True) for c in pass_cases]; bad = [c[0] for c in fail_cases if subprocess.run([sys.executable, '-B', *c]).returncode == 0]; sys.exit(f'Expected non-zero exit for: {bad}' if bad else 0)"
