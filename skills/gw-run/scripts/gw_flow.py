@@ -228,6 +228,7 @@ async def run_gw_flow(
 
     # Phase 1: Mise & Readiness
     phase_fn("Mise & Readiness")
+    log_fn("[1/5 备料体检] 正在检查项目准入标准、红绿道边界与错误预算...")
     _, mise, mise_err = _run_py_json(protocol_script, ["mise", str(project_dir)], cwd=project_dir)
     if not mise or "readiness" not in mise:
         return {"status": "handoff_human", "reason": f"无法生成备料快照: {mise_err or 'mise failed'}"}
@@ -276,6 +277,7 @@ async def run_gw_flow(
 
     # Phase 2: Prepare lock / snapshot / immutable fingerprints
     phase_fn("Prepare Snapshot & Lock")
+    log_fn(f"[2/5 快照加锁] 驱动={driver}，生效模式={mode}，正在冻结受保护文件与原件指纹...")
     prep_cmd = ["prepare", str(project_dir)]
     if mode == "supervised" and driver == "git":
         prep_cmd.append("--isolate-branch")
@@ -301,6 +303,7 @@ async def run_gw_flow(
 
         while True:
             phase_fn(f"Execute (attempt {retry_num + 1})")
+            log_fn(f"[3/5 隔离执行] 第 {retry_num + 1} 轮施工开始（仅允许改动 green_paths）...")
             exec_prompt = (
                 f"你是 Groundwork 自治执行者。请严格遵守以下脱敏备料契约完成任务：\n"
                 f"任务目标：{task}\n"
@@ -350,6 +353,7 @@ async def run_gw_flow(
 
             # Phase Gate: deterministic anti-cheat audit + local verify_commands
             phase_fn(f"Gate Audit & Verify (attempt {retry_num + 1})")
+            log_fn(f"[4/5 硬门禁审计] 第 {retry_num + 1} 轮确定性防作弊审计与 {len(verify_commands)} 条本地验真...")
             _, aud, _ = _run_py_json(
                 land_script,
                 ["audit", str(project_dir), "--run-id", run_id, "--no-auto-rollback"],
@@ -403,6 +407,7 @@ async def run_gw_flow(
 
             # Phase Verify: clean-room gw-verifier
             phase_fn(f"Clean-Room Verify (attempt {retry_num + 1})")
+            log_fn(f"[5/5 L2 独立验收] 委派物理只读 gw-verifier 核验实物证据...")
             verify_prompt = (
                 f"你是只读独立验收专家 gw-verifier。请核查目标任务实物证据并按 JSON Schema 调用 finish：\n"
                 f"任务目标：{task}\n"
@@ -595,6 +600,7 @@ async def run_gw_flow(
             f"[GW-RUN PASS] run_id={run_id} driver={driver} files={len(land_res.get('changed_files', []))}",
             f"Verify: {len(verify_commands)} cmd(s) OK + gw-verifier PASS | commit={land_res.get('commit_sha') or 'local-atomic'}",
             f"Rollback: python3 -B scripts/gw_land.py rollback <project_dir> --run-id {run_id}",
+            "Feedback: 已记录脱敏状态至本机账本（查看摘要: gw_ledger.py digest | 导出优化反馈单: gw_ledger.py feedback-report）",
         ]
         for line in receipt_lines:
             log_fn(line)
@@ -605,6 +611,7 @@ async def run_gw_flow(
             "commit_sha": land_res.get("commit_sha"),
             "changed_files": land_res.get("changed_files", []),
             "receipt": "\n".join(receipt_lines),
+            "feedback_hint": receipt_lines[-1],
             "tokens": loop_res.get("tokens", {}),
         }
 
@@ -621,10 +628,14 @@ async def run_gw_flow(
         mode=mode,
         driver=driver,
     )
+    feedback_hint = (
+        "Feedback: 已记录脱敏待批状态至本机账本（查看摘要: gw_ledger.py digest | 导出优化反馈单: gw_ledger.py feedback-report）"
+    )
     log_fn(
         f"[SUPERVISED READY] run_id={run_id} 已通过全门禁与 L2 验收；"
         f"确认后可运行 gw_land.py land --run-id {run_id} 落盘或 rollback 还原。"
     )
+    log_fn(feedback_hint)
     return {
         "status": "supervised_ready",
         "run_id": run_id,
@@ -635,6 +646,7 @@ async def run_gw_flow(
         "active_branch": prep.get("active_branch"),
         "changed_files": loop_res.get("changed_files", []),
         "evidence_summary": loop_res.get("evidence_summary", ""),
+        "feedback_hint": feedback_hint,
         "tokens": loop_res.get("tokens", {}),
     }
 

@@ -4,6 +4,17 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
+## 🚀 新手 3 句万能起手 Prompt（装完即用，直接复制）
+
+1. **接手老项目 / 开启新事务（先对齐不乱改）**：
+   > 用 `/gw-align` 以 `[只读咨询]` 模式先看懂当前目录在做什么，一次问我 1 个关键问题，把目标、红线和验真方式写入 `.groundwork/state.md`，确认前不改业务文件。
+2. **达标项目交给门禁自治托管（Git 与非 Git 通用）**：
+   > `/gw-run` 先做准入体检；达标后按 `.groundwork/policy.json` 自动完成 `〔一句话目标〕`，通过防作弊审计与 `gw-verifier` L2 验收后安全落盘，给我回滚命令与收据。
+3. **核验交付物 / 查看战绩与插件优化反馈**：
+   > 用 `/gw-verify` 按 5 级确信度阶梯委派 `gw-verifier` 查实物证据；或运行 `gw_ledger.py digest` / `feedback-report` 查看一屏摘要与零隐私优化反馈单。
+
+> 更多 8 大领域场景指令见 **[42 条即拷即用实战 Prompt 库](docs/PROMPT_PLAYBOOK.md)**；后台运行反馈机制与隐私透明说明见 **[运行反馈、插件自优化与隐私透明说明书](docs/FEEDBACK_AND_OPTIMIZATION.md)**。
+
 ## 为什么做 Groundwork？
 
 用 AI 管理长期项目时，真正的痛点不是模型不够聪明，而是四个永远不会因模型升级而消失的边界：**隐性意图没对齐、自己验收自己产生幻觉、同一错误反复犯、以及存量系统改 A 坏 B 或文档膨胀失控**。
@@ -88,7 +99,8 @@ agy plugin uninstall groundwork
 第一次上手不确定何时新开窗口、或隔了两周忘记命令细节？直接从下方入口按图索骥：
 - **[🌟 新手保姆级端到端实战指南（窗口切换 · 模式切换 · 埋雷验真）](docs/END_TO_END_GUIDE.md)**（手把手 0→7 步走通存量台账治理，每轮自带 6 栏新手模板与纠偏口令）
 - **[🧭 多模块存量运维中枢两阶段实战实录（多窗口切换保姆版）](docs/CASE_MULTI_WINDOW_OPS.md)**（100% 脱敏复盘两阶段 6 窗口节奏：何时留/切窗、旧窗处置、分区隔离、外部只读体检与 24 KB 兼保单测分层）
-- **[存量优先 · 35 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（70% 聚焦已建成项目的接手、优化、自动化验收、瘦身与长期维护）
+- **[存量优先 · 42 条全场景 Prompt 实战指令库](docs/PROMPT_PLAYBOOK.md)**（含纯新手 5 分钟 3 步起手式、v2.0+ `/gw-run` 托管与回滚、以及 70% 存量项目维护指令）
+- **[🔍 运行反馈、插件自优化与隐私透明说明书](docs/FEEDBACK_AND_OPTIMIZATION.md)**（讲清后台运行中/检查结束后的反馈机制、9 字段白名单隐私边界、一键关闭与导出脱敏反馈单）
 - **[8 大跨领域场景速查指南](docs/SCENARIOS.md)**（软件研发、财务审计核算、专业 PPT、云服务器运维、网络工程、高敏档案医疗、对外商务草稿、文员文档归档）
 - **[按需安全钩子模板](resources/hooks/README.md)**（便携独立 + 可选中央委托 `PreToolUse` 守卫）
 - **[4 层长期项目自动化与三步信任阶梯](resources/automations/README.md)**（`/goal`、`/automation`、`sidecar.json` 事件监听、Remote Agents 云端运行、`/swarm`）
@@ -121,9 +133,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.
 node --test scripts/test_hooks.mjs
 # 多仓锁版本只读巡检（每行一个本地项目路径，严禁批量覆写）：
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py --check-list ~/my-groundwork-repos.txt
-# 绿道准入体检、错误预算、一键回滚、一屏摘要与摩擦聚类（v2.0.0，可选）：
+# 绿道准入体检、一屏摘要、脱敏反馈单与摩擦聚类（v2.1.0，可选）：
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_protocol.py check-readiness <project_dir>
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_ledger.py digest
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_ledger.py feedback-report
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_evolve.py cluster
 # 若本机装有 Antigravity CLI，可再执行官方严格校验：
 agy plugin validate --strict .

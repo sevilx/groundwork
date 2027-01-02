@@ -575,6 +575,28 @@ class TestV2LedgerPrivacyAndResilience(unittest.TestCase):
             self.assertIn("run_circuit_break", digest_text)
             self.assertNotIn("private-client-proj", digest_text)
 
+            # Feedback report generates reviewable zero-privacy Markdown & JSON (zero paths/secrets/prompts)
+            fb_data = gw_ledger.build_feedback_report(data_dir=data_dir)
+            fb_md = gw_ledger.format_feedback_report(fb_data)
+            self.assertIn("Groundwork 脱敏运行反馈单", fb_md)
+            self.assertIn("run_circuit_break", fb_md)
+            self.assertNotIn("privuser", fb_md)
+            self.assertNotIn(fake_secret, fb_md)
+            self.assertNotIn("medical history", fb_md)
+            self.assertNotIn("private-client-proj", fb_md)
+
+            env_fb = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", GROUNDWORK_DATA_DIR=str(data_dir))
+            proc_fb = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "scripts" / "gw_ledger.py"), "feedback-report"],
+                env=env_fb,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+            )
+            self.assertEqual(proc_fb.returncode, 0, proc_fb.stderr)
+            self.assertIn("隐私承诺", proc_fb.stdout)
+            self.assertNotIn("private-client-proj", proc_fb.stdout)
+
             # Telemetry kill switch via env GROUNDWORK_TELEMETRY=0
             old_tel = os.environ.get("GROUNDWORK_TELEMETRY")
             try:
@@ -744,6 +766,7 @@ class TestV2GwFlowOrchestration(unittest.TestCase):
         self.assertEqual(res_auto["status"], "landed", res_auto)
         self.assertIsNotNone(res_auto["commit_sha"])
         self.assertIn("GW-RUN PASS", str(res_auto["receipt"]))
+        self.assertIn("feedback-report", str(res_auto.get("feedback_hint", "")))
 
         # 2. Halt (BudgetExceeded) rolls back without circuit-break
         res_halt = self._run_compiled_flow(

@@ -191,6 +191,7 @@ def format_clusters(report: dict[str, object]) -> str:
             f"- {tag} {c['event']}/{c['code']} | 频次={c['count']} | 影响项目={c['affected_projects']} | "
             f"建议：{c['suggestion']}"
         )
+    lines.append("提示：运行 `python3 -B scripts/gw_ledger.py feedback-report` 可导出零隐私 Markdown 诊断反馈单。")
     return "\n".join(lines)
 
 

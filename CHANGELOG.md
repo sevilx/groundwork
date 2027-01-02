@@ -7,6 +7,17 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增原生组件、参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [2.1.0] - 2027-01-02
+
+### Added
+- **一键导出可肉眼审阅的零隐私优化反馈单（`scripts/gw_ledger.py feedback-report`）**：支持纯标准库只读导出脱敏 Markdown/JSON 诊断反馈单（仅含插件版本、OS 大类、Python 小版本、汇总统计与高频 `(event, code)` 摩擦表，零文件路径/业务原文/密钥，绝不自动联网），既可喂给本机 `/gw-distill` + `gw_evolve.py` 进化，也可由用户审阅后自愿提交 GitHub Issues 反哺插件迭代。
+- **使用者白话说明文档（`docs/FEEDBACK_AND_OPTIMIZATION.md`）**：透明说明后台运行中与检查结束后的全部反馈形式、三层自优化闭环、9 字段严格白名单隐私对照表，以及查看、导出、清空与一键关闭（`GROUNDWORK_TELEMETRY=0` / `telemetry: false`）命令。
+- **新手友好 Prompt 体系全面升级（`README.md`、`docs/PROMPT_PLAYBOOK.md`）**：`README.md` 顶部新增「新手 3 句万能起手 Prompt 速查卡」；`docs/PROMPT_PLAYBOOK.md` 扩展至 **42 条即拷即用指令**，新增「纯新手 5 分钟 3 步起手式」与第 8 章 v2.0+ `/gw-run` 准入体检、Git/非 Git 绿道托管、一键回滚、5 级确信度验收与反馈聚类指令。
+
+### Improved
+- **后台运行中与检查结束时的通俗反馈增强（`skills/gw-run/scripts/gw_flow.py`、`scripts/gw-stop-check.mjs`、`scripts/gw_evolve.py`）**：`gw_flow.py` 补齐 `[1/5 备料体检]` → `[5/5 L2 独立验收]` 5 阶段中文进度日志与 `Feedback:` 收尾指引；`gw-stop-check.mjs` 违规提示附 1 行脱敏入账与关闭说明；`gw_evolve.py cluster` 末尾附 `feedback-report` 导出提示。
+- **发版打包核验与回归单测加固（`.github/workflows/release.yml`、`scripts/test_v2_engine.py`、`scripts/test_hooks.mjs`）**：发版打包断言新增核验 `docs/FEEDBACK_AND_OPTIMIZATION.md`，并补齐 `feedback-report` 隐私穿透与阶段回执单测。
+
 ## [2.0.0] - 2027-01-02
 
 ### Added

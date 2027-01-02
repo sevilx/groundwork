@@ -22,7 +22,8 @@
 4. **配套全生命周期文档、存量优先 Prompt 指令库与 7 套可运行演练场**：
    - `docs/INSTALL_AND_UNINSTALL.md`（全端安装/停用/卸载/热重载/升级回滚/残留清理）；
    - `docs/END_TO_END_GUIDE.md`（新手保姆级 0→7 步端到端实战指南）与 `docs/CASE_MULTI_WINDOW_OPS.md`（多模块存量运维中枢两阶段 6 窗口实战实录）；
-   - `docs/PROMPT_PLAYBOOK.md`（35 条场景直达可复制中文 Prompt，70% 聚焦存量项目维护）；
+   - `docs/PROMPT_PLAYBOOK.md`（42 条场景直达可复制中文 Prompt，含纯新手 5 分钟 3 步起手式、v2.0+ `/gw-run`/回滚/反馈指令与存量维护指令）；
+   - `docs/FEEDBACK_AND_OPTIMIZATION.md`（运行中/结束后反馈机制、三层自优化闭环、9 字段白名单隐私透明对照表与一键关闭/导出命令）；
    - `docs/SCENARIOS.md`（8 大跨领域速查表）与 `docs/EVOLUTION.md`（短/长命层试金石、新模型剪枝 SOP、生产锁版本隔离）；
    - `examples/01`–`07`（7 套 100% 脱敏可运行演练场，每套自带客观裁判脚本 `verify_case.py` 与 `WALKTHROUGH.md`）。
 
@@ -68,8 +69,8 @@ flowchart LR
 - `hooks.json` & `scripts/gw-{session-start,stop-check}.mjs`：跨平台零依赖纯 Node ESM 条件状态钩子（O(1) 顶层检查不扫全盘，非 Groundwork 目录毫秒级静默放行、零临时文件且不拦截工具调用；已接入项目负责单仓及 Monorepo 多工作区冷启动提醒、按路径独立防覆盖基线快照，以及 4 重防误伤护栏下的 `state.md` 硬契约快检）。
 - `resources/{templates,hooks,automations}/`：双形态状态模板、决策日志模板、便携+可选中央委托安全钩子、3 套长期后台自动化配方。
 - `examples/01`–`07`：7 套 100% 脱敏可运行演练场（软件研发重构、账目对账与 SOP 瘦身、云服务器安全运维、高敏私密档案归档、专业 PPT 与对外草稿、网络工程封存基线与防锁死变更、存量台账全链路治理）。
-- `docs/`：`SPEC.md`、`HEADLESS_CONTRACT.md`、`INSTALL_AND_UNINSTALL.md`、`END_TO_END_GUIDE.md`、`CASE_MULTI_WINDOW_OPS.md`、`PROMPT_PLAYBOOK.md`、`SCENARIOS.md`、`EVOLUTION.md`。
-- `scripts/{validate.py,test_validate.py,test_v2_engine.py,sync_to_project.py,gw_protocol.py,gw_land.py,gw_ledger.py,gw_evolve.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器（含插件总定制预算守卫）、v2.0 自治协议与错误预算自动降级（`gw_protocol.py`）、Git/非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`gw_land.py`）、本机 0600 严格白名单脱敏账本与一屏摘要（`gw_ledger.py`）、跨项目摩擦聚类与分级进化引擎（`gw_evolve.py`）、反向破坏与隐私穿透测试、项目镜像同步与多仓只读版本巡检脚本、跨平台条件钩子与 Node 单测，以及 Linux + Windows 双系统 GitHub Actions CI/Release。
+- `docs/`：`SPEC.md`、`HEADLESS_CONTRACT.md`、`FEEDBACK_AND_OPTIMIZATION.md`、`INSTALL_AND_UNINSTALL.md`、`END_TO_END_GUIDE.md`、`CASE_MULTI_WINDOW_OPS.md`、`PROMPT_PLAYBOOK.md`、`SCENARIOS.md`、`EVOLUTION.md`。
+- `scripts/{validate.py,test_validate.py,test_v2_engine.py,sync_to_project.py,gw_protocol.py,gw_land.py,gw_ledger.py,gw_evolve.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器（含插件总定制预算守卫）、v2.0 自治协议与错误预算自动降级（`gw_protocol.py`）、Git/非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`gw_land.py`）、本机 0600 严格白名单脱敏账本/一屏摘要与一键零隐私反馈单（`gw_ledger.py` `digest` / `feedback-report`）、跨项目摩擦聚类与分级进化引擎（`gw_evolve.py`）、反向破坏与隐私穿透测试、项目镜像同步与多仓只读版本巡检脚本、跨平台条件钩子与 Node 单测，以及 Linux + Windows 双系统 GitHub Actions CI/Release。
 
 ---
 

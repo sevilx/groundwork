@@ -543,6 +543,8 @@ test("T16: Stop hook appends 1 sanitized whitelist ledger line on violation and 
       { GROUNDWORK_DATA_DIR: dataDir, GROUNDWORK_TELEMETRY: "1" }
     );
     assert.equal(out.decision, "continue");
+    assert.match(out.reason, /\[反馈提示\]/);
+    assert.match(out.reason, /GROUNDWORK_TELEMETRY=0/);
 
     const ledgerFile = path.join(dataDir, "ledger.jsonl");
     assert.equal(fs.existsSync(ledgerFile), true);

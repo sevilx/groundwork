@@ -372,13 +372,16 @@ async function main() {
   }
 
   // Guardrail 4: Restrained reason targeting only violating state.md file(s)
+  const feedbackNote =
+    "\n[反馈提示] 本次契约拦截已按白名单脱敏记入本机账本（可用 scripts/gw_ledger.py digest 查看或设 GROUNDWORK_TELEMETRY=0 关闭）。";
   let reason;
   if (failedTargets.length === 1) {
     const only = failedTargets[0];
     reason =
       `[Groundwork] 检测到本轮新建或修改的 ${only.displayPath} 未通过硬契约检查：\n` +
       only.violations.map((v) => `- ${v}`).join("\n") +
-      `\n请仅修复 ${only.displayPath} 至合规状态，切勿修改其他无关业务文件。`;
+      `\n请仅修复 ${only.displayPath} 至合规状态，切勿修改其他无关业务文件。` +
+      feedbackNote;
   } else {
     const blocks = failedTargets.map(
       (t) => `${t.displayPath}:\n${t.violations.map((v) => `  - ${v}`).join("\n")}`
@@ -386,7 +389,8 @@ async function main() {
     reason =
       `[Groundwork] 检测到本轮新建或修改的 ${failedTargets.length} 份控制面未通过硬契约检查：\n` +
       `${blocks.join("\n")}\n` +
-      "请仅修复上述 .groundwork/state.md 至合规状态，切勿修改其他无关业务文件。";
+      "请仅修复上述 .groundwork/state.md 至合规状态，切勿修改其他无关业务文件。" +
+      feedbackNote;
   }
 
   for (const target of failedTargets) {
