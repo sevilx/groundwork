@@ -424,6 +424,89 @@ class TestV2AntiCheatAndDualLanding(unittest.TestCase):
         self.assertEqual(over["code"], "snapshot_limit")
         self.assertFalse((proj / ".groundwork" / ".lock").exists())
 
+    def test_unauthorized_delete_blocked_and_restored_on_auto_rollback(self) -> None:
+        # 1. Local driver: deleting an existing tracked green-lane file triggers unauthorized_delete and restores it
+        proj = self._make_non_git_sandbox("unauth-del-local")
+        app_py = proj / "src" / "app.py"
+        orig_app = app_py.read_text(encoding="utf-8")
+
+        prep = gw_land.prepare(proj)
+        self.assertTrue(prep["ok"], prep)
+        rid = str(prep["run_id"])
+
+        app_py.unlink()
+        self.assertFalse(app_py.exists())
+
+        aud_no_rb = gw_land.audit(proj, run_id=rid, auto_rollback=False)
+        self.assertFalse(aud_no_rb["ok"])
+        self.assertFalse(aud_no_rb["rolled_back"])
+        self.assertEqual(aud_no_rb["code"], "unauthorized_delete")
+        self.assertIn("src/app.py", aud_no_rb["deleted"])
+        self.assertTrue(
+            any(
+                v["code"] == "unauthorized_delete" and v["severity"] == "red" and v["path"] == "src/app.py"
+                for v in aud_no_rb["violations"]
+            )
+        )
+        self.assertFalse(app_py.exists())
+
+        aud_rb = gw_land.audit(proj, run_id=rid, auto_rollback=True)
+        self.assertFalse(aud_rb["ok"])
+        self.assertTrue(aud_rb["rolled_back"])
+        self.assertEqual(aud_rb["code"], "unauthorized_delete")
+        self.assertTrue(
+            any(
+                v["code"] == "unauthorized_delete" and v["severity"] == "red" and v["path"] == "src/app.py"
+                for v in aud_rb["violations"]
+            )
+        )
+        self.assertTrue(app_py.is_file())
+        self.assertEqual(app_py.read_text(encoding="utf-8"), orig_app)
+        self.assertFalse((proj / ".groundwork" / ".lock").exists())
+
+        # 2. Git driver: deleting a committed file also triggers unauthorized_delete and restores via git reset
+        repo = Path(self._td.name) / "unauth-del-git"
+        _init_git_repo(repo)
+        (repo / "src").mkdir()
+        (repo / "originals").mkdir()
+        calc_py = repo / "src" / "calc.py"
+        orig_calc = "def double(x):\n    return x * 2\n"
+        calc_py.write_text(orig_calc, encoding="utf-8")
+        (repo / "originals" / "base.csv").write_text("k,v\na,1\n", encoding="utf-8")
+        _write_policy(
+            repo,
+            {
+                "schema": 1,
+                "mode": "auto",
+                "green_paths": ["src/**"],
+                "red_paths": ["originals/**"],
+                "immutable_fingerprints": ["originals/base.csv"],
+                "verify_commands": ["python3 -B -c \"print('ok')\""],
+                "landing": {"driver": "auto", "max_files": 5, "max_lines": 50},
+            },
+        )
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "init")
+
+        prep_git = gw_land.prepare(repo)
+        self.assertTrue(prep_git["ok"], prep_git)
+        calc_py.unlink()
+        self.assertFalse(calc_py.exists())
+
+        aud_git = gw_land.audit(repo, run_id=str(prep_git["run_id"]), auto_rollback=True)
+        self.assertFalse(aud_git["ok"])
+        self.assertTrue(aud_git["rolled_back"])
+        self.assertEqual(aud_git["code"], "unauthorized_delete")
+        self.assertIn("src/calc.py", aud_git["deleted"])
+        self.assertTrue(
+            any(
+                v["code"] == "unauthorized_delete" and v["severity"] == "red" and v["path"] == "src/calc.py"
+                for v in aud_git["violations"]
+            )
+        )
+        self.assertTrue(calc_py.is_file())
+        self.assertEqual(calc_py.read_text(encoding="utf-8"), orig_calc)
+
 
 class TestV2LedgerPrivacyAndResilience(unittest.TestCase):
     def test_privacy_penetration_whitelist_0600_optout_and_readonly_io(self) -> None:
@@ -525,6 +608,47 @@ class TestV2LedgerPrivacyAndResilience(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertFalse(json.loads(proc.stdout)["written"])
+
+    def test_project_policy_telemetry_false_disables_ledger_write(self) -> None:
+        old_tel = os.environ.get("GROUNDWORK_TELEMETRY")
+        if old_tel is not None:
+            os.environ.pop("GROUNDWORK_TELEMETRY", None)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                data_dir = Path(td) / "ledger-store"
+                ledger_file = data_dir / "ledger.jsonl"
+                proj = Path(td) / "telemetry-disabled-proj"
+                _write_policy(
+                    proj,
+                    {
+                        "schema": 1,
+                        "mode": "auto",
+                        "telemetry": False,
+                        "green_paths": ["src/**"],
+                        "red_paths": ["originals/**"],
+                        "verify_commands": ["python3 -B -c \"print('ok')\""],
+                        "landing": {"driver": "local", "max_snapshot_mb": 50},
+                    },
+                )
+
+                self.assertFalse(gw_ledger.is_telemetry_enabled(project_dir=proj))
+                written = gw_ledger.record_event(
+                    "run_land",
+                    code="ok",
+                    verdict="PASS",
+                    retry=0,
+                    mode="auto",
+                    driver="local",
+                    project_dir=proj,
+                    data_dir=data_dir,
+                )
+                self.assertFalse(written)
+                self.assertFalse(ledger_file.exists())
+                self.assertFalse(data_dir.exists())
+                self.assertEqual(gw_ledger.read_events(project_dir=proj, data_dir=data_dir), [])
+        finally:
+            if old_tel is not None:
+                os.environ["GROUNDWORK_TELEMETRY"] = old_tel
 
 
 class TestV2GwFlowOrchestration(unittest.TestCase):
