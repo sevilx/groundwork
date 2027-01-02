@@ -40,6 +40,10 @@ MAX_PRELOAD_BYTES = 24_000
 MAX_SKILL_LINES = 500
 MAX_DESC_CHARS = 1024
 MAX_PLUGIN_DESC_CHARS = 160
+MAX_TOTAL_SKILL_DESC_BYTES = 4_000
+MAX_TOTAL_SKILL_BODY_BYTES = 48_000
+MAX_TOTAL_PLUGIN_PRELOAD_BYTES = 60_000
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 
 SANITIZATION_PATTERNS = [
     (
@@ -150,8 +154,8 @@ def check_plugin_manifest(root: Path, check_release_tag: bool = False) -> list[s
                 errors.append(f"plugin.json displayName must not include {bad!r}: {display_name!r}")
 
     version = data.get("version", "")
-    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        errors.append(f"plugin.json version must be SemVer MAJOR.MINOR.PATCH: {version!r}")
+    if not isinstance(version, str) or not SEMVER_RE.fullmatch(version):
+        errors.append(f"plugin.json version must be SemVer MAJOR.MINOR.PATCH[-prerelease]: {version!r}")
 
     desc = data.get("description", "")
     if not isinstance(desc, str) or not desc.strip():
@@ -492,10 +496,49 @@ def check_sanitization(root: Path) -> list[str]:
     return errors
 
 
+def check_customization_budget(root: Path) -> list[str]:
+    """Guard total plugin customization budget (descriptions, skill bodies, and total preloaded bytes)."""
+    errors: list[str] = []
+    skill_files = sorted((root / "skills").glob("*/SKILL.md"))
+    total_desc_bytes = 0
+    total_body_bytes = 0
+    for path in skill_files:
+        text = read_text(path)
+        fields, body = parse_frontmatter(text)
+        desc = str(fields.get("description", ""))
+        total_desc_bytes += len(desc.encode("utf-8"))
+        total_body_bytes += len(body.encode("utf-8"))
+
+    total_preload_bytes = total_body_bytes
+    for folder in ("rules", "agents"):
+        d = root / folder
+        if d.is_dir():
+            for md in sorted(d.glob("*.md")):
+                total_preload_bytes += len(read_text(md).encode("utf-8"))
+
+    if total_desc_bytes > MAX_TOTAL_SKILL_DESC_BYTES:
+        errors.append(
+            f"customization-budget: total skill description bytes ({total_desc_bytes}) "
+            f"exceeds limit ({MAX_TOTAL_SKILL_DESC_BYTES})"
+        )
+    if total_body_bytes > MAX_TOTAL_SKILL_BODY_BYTES:
+        errors.append(
+            f"customization-budget: total skill body bytes ({total_body_bytes}) "
+            f"exceeds limit ({MAX_TOTAL_SKILL_BODY_BYTES})"
+        )
+    if total_preload_bytes > MAX_TOTAL_PLUGIN_PRELOAD_BYTES:
+        errors.append(
+            f"customization-budget: total plugin preload bytes ({total_preload_bytes}) "
+            f"exceeds limit ({MAX_TOTAL_PLUGIN_PRELOAD_BYTES})"
+        )
+    return errors
+
+
 def run_all(root: Path, check_release_tag: bool = False) -> dict[str, list[str]]:
     return {
         "plugin-manifest": check_plugin_manifest(root, check_release_tag=check_release_tag),
         "skills": check_skills(root),
+        "customization-budget": check_customization_budget(root),
         "agents": check_agents(root),
         "rules": check_rules(root),
         "hooks": check_hooks(root),

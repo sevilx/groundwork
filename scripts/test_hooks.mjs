@@ -21,13 +21,14 @@ const SESSION_START_SCRIPT = path.join(REPO_ROOT, "scripts", "gw-session-start.m
 const STOP_CHECK_SCRIPT = path.join(REPO_ROOT, "scripts", "gw-stop-check.mjs");
 const SNAPSHOT_DIR = path.join(os.tmpdir(), "groundwork-hook-state");
 
-function runHook(scriptPath, rawInput) {
+function runHook(scriptPath, rawInput, extraEnv = undefined) {
   const input = typeof rawInput === "string" ? rawInput : JSON.stringify(rawInput);
   const res = spawnSync(process.execPath, [scriptPath], {
     cwd: REPO_ROOT,
     input,
     encoding: "utf8",
     timeout: 10000,
+    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
   });
   assert.equal(res.error, undefined, `hook spawn failed: ${res.error}`);
   assert.equal(res.status, 0, `expected exit 0, got ${res.status}, stderr=${res.stderr}`);
@@ -514,5 +515,81 @@ test("T15: Multi-root Stop hook allows unchanged invalid roots and blocks only t
     assert.doesNotMatch(blockOut.reason, /行数超限/);
   } finally {
     cleanupPaths(wsA, wsB, snapshotFileFor(conv));
+  }
+});
+
+test("T16: Stop hook appends 1 sanitized whitelist ledger line on violation and degrades silently on I/O error", () => {
+  const ws = makeTempWorkspace("t16-ws");
+  const dataDir = makeTempWorkspace("t16-ledger");
+  const blockerFile = path.join(ws, "blocker-file");
+  const conv = uniqueConvId("t16");
+  try {
+    writeState(ws, "---\nschema: 1\n---\n- baseline\n");
+    runHook(SESSION_START_SCRIPT, { conversationId: conv, cwd: ws });
+
+    // Violate state.md -> should emit continue AND append 1 whitelisted line to ledger.jsonl
+    writeState(ws, "---\nschema: 1\n---\n- 按 1A 执行\n");
+    const out = runHook(
+      STOP_CHECK_SCRIPT,
+      {
+        conversationId: conv,
+        cwd: ws,
+        executionNum: 0,
+        continuationActive: false,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+      },
+      { GROUNDWORK_DATA_DIR: dataDir, GROUNDWORK_TELEMETRY: "1" }
+    );
+    assert.equal(out.decision, "continue");
+
+    const ledgerFile = path.join(dataDir, "ledger.jsonl");
+    assert.equal(fs.existsSync(ledgerFile), true);
+    const raw = fs.readFileSync(ledgerFile, "utf8");
+    assert.equal(raw.includes(ws), false, "ledger must never contain raw workspace path");
+    const lines = raw.trim().split(/\r?\n/);
+    assert.equal(lines.length, 1);
+    const entry = JSON.parse(lines[0]);
+    assert.deepEqual(
+      Object.keys(entry).sort(),
+      ["code", "driver", "event", "mode", "plugin_version", "project_hash", "retry", "ts", "verdict"]
+    );
+    assert.equal(entry.event, "stop_hook_violation");
+    assert.equal(entry.code, "stop_contract_violation");
+    assert.equal(entry.verdict, "WARN");
+    assert.match(entry.project_hash, /^[0-9a-f]{12}$/);
+
+    // Telemetry opt-out via GROUNDWORK_TELEMETRY=0 appends nothing
+    runHook(
+      STOP_CHECK_SCRIPT,
+      {
+        conversationId: conv,
+        cwd: ws,
+        executionNum: 0,
+        continuationActive: false,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+      },
+      { GROUNDWORK_DATA_DIR: dataDir, GROUNDWORK_TELEMETRY: "0" }
+    );
+    assert.equal(fs.readFileSync(ledgerFile, "utf8").trim().split(/\r?\n/).length, 1);
+
+    // Unwritable GROUNDWORK_DATA_DIR (regular file) MUST NOT crash or alter Stop hook decision
+    fs.writeFileSync(blockerFile, "blocks mkdir", "utf8");
+    const ioErrOut = runHook(
+      STOP_CHECK_SCRIPT,
+      {
+        conversationId: conv,
+        cwd: ws,
+        executionNum: 0,
+        continuationActive: false,
+        fullyIdle: true,
+        terminationReason: "NO_TOOL_CALL",
+      },
+      { GROUNDWORK_DATA_DIR: blockerFile, GROUNDWORK_TELEMETRY: "1" }
+    );
+    assert.equal(ioErrOut.decision, "continue");
+  } finally {
+    cleanupPaths(ws, dataDir, snapshotFileFor(conv));
   }
 });

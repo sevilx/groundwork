@@ -16,8 +16,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const SNAPSHOT_DIR_NAME = "groundwork-hook-state";
+const MAX_LEDGER_LINES = 2000;
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const MAX_STATE_LINES = 40;
 const RECENT_MTIME_WINDOW_MS = 300_000;
 const SCHEMA_RE = /^\s*schema:\s*1(?:\s*(?:#.*))?$/m;
@@ -182,6 +188,81 @@ function checkStateContract(content) {
   return violations;
 }
 
+function readPluginVersionSilent() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
+    const ver = typeof raw?.version === "string" ? raw.version.trim() : "";
+    return SEMVER_RE.test(ver) ? ver : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+function recordStopViolationLedger(rootDir) {
+  try {
+    const envFlag = String(process.env.GROUNDWORK_TELEMETRY || "").trim().toLowerCase();
+    if (envFlag === "0" || envFlag === "false" || envFlag === "off" || envFlag === "no") {
+      return;
+    }
+    let mode = "supervised";
+    try {
+      const policyPath = path.join(rootDir, ".groundwork", "policy.json");
+      if (fs.existsSync(policyPath)) {
+        const pol = JSON.parse(fs.readFileSync(policyPath, "utf8"));
+        if (pol && typeof pol === "object") {
+          if (pol.telemetry === false) return;
+          if (pol.mode === "auto" || pol.mode === "supervised" || pol.mode === "manual") {
+            mode = pol.mode;
+          }
+        }
+      }
+    } catch {
+      // Ignore invalid optional policy.json
+    }
+
+    const overrideDir = String(process.env.GROUNDWORK_DATA_DIR || "").trim();
+    const dataDir = overrideDir || path.join(os.homedir(), ".gemini", "config", "groundwork-data");
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    const saltPath = path.join(dataDir, ".salt");
+    let salt = "";
+    if (fs.existsSync(saltPath)) {
+      salt = fs.readFileSync(saltPath, "utf8").trim();
+    }
+    if (salt.length < 16) {
+      salt = crypto.randomBytes(16).toString("hex");
+      fs.writeFileSync(saltPath, `${salt}\n`, { encoding: "utf8", mode: 0o600 });
+    }
+    const normRoot = normalizePathKey(rootDir);
+    const projectHash = crypto.createHash("sha256").update(`${salt}:${normRoot}`, "utf8").digest("hex").slice(0, 12);
+    const entry = {
+      ts: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+      event: "stop_hook_violation",
+      code: "stop_contract_violation",
+      verdict: "WARN",
+      retry: 0,
+      mode,
+      driver: "none",
+      plugin_version: readPluginVersionSilent(),
+      project_hash: projectHash,
+    };
+    const ledgerPath = path.join(dataDir, "ledger.jsonl");
+    fs.appendFileSync(ledgerPath, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(ledgerPath, 0o600);
+      } catch {
+        // Ignore chmod errors
+      }
+    }
+    const lines = fs.readFileSync(ledgerPath, "utf8").split(/\r?\n/).filter(Boolean);
+    if (lines.length > MAX_LEDGER_LINES) {
+      fs.writeFileSync(ledgerPath, `${lines.slice(-MAX_LEDGER_LINES).join("\n")}\n`, { encoding: "utf8", mode: 0o600 });
+    }
+  } catch {
+    // Telemetry I/O failure MUST silently degrade and never block the Stop hook
+  }
+}
+
 async function main() {
   const raw = await readStdin();
   if (!raw || !raw.trim()) {
@@ -281,7 +362,7 @@ async function main() {
       const displayPath = samePath(item.root, primaryCwd)
         ? ".groundwork/state.md"
         : path.join(item.root, ".groundwork", "state.md");
-      failedTargets.push({ displayPath, violations });
+      failedTargets.push({ root: item.root, displayPath, violations });
     }
   }
 
@@ -308,6 +389,9 @@ async function main() {
       "请仅修复上述 .groundwork/state.md 至合规状态，切勿修改其他无关业务文件。";
   }
 
+  for (const target of failedTargets) {
+    recordStopViolationLedger(target.root);
+  }
   emitContinue(reason);
 }
 

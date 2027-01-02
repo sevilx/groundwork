@@ -9,7 +9,7 @@
 用 AI 管理长期项目时，真正的痛点不是模型不够聪明，而是四个永远不会因模型升级而消失的边界：**隐性意图没对齐、自己验收自己产生幻觉、同一错误反复犯、以及存量系统改 A 坏 B 或文档膨胀失控**。
 
 Groundwork 不堆砌十几个记不住的零碎技能，而是把 Antigravity 原生组件编织成一套**零默认侵入、摩擦极低**的闭环底座：
-- **6 个高正交通用技能**（主文件精简 + `references/` 按需加载，极省 20,000 token 定制预算）；
+- **7 个高正交通用技能**（含可选单入口 `/gw-run` 门禁自治闭环；主文件精简 + `references/` 按需加载，由校验器硬守 20,000 token 定制预算）；
 - **1 个物理只读的独立验收子智能体 `gw-verifier`**（无写/编辑权限，默认 `inheritCustomizations: false` 洁净室隔离，终结口头“已完成”）；
 - **1 条条件触发轻量规则 + 1 组零侵入条件状态钩子（`hooks.json`）**：仅当工作区存在 `.groundwork/state.md` 时激活，普通日常聊天与非 Groundwork 仓库毫秒级空放行零污染；`SessionStart` 保持 O(1) 顶层检查不扫全盘，自动补齐空白新窗口冷启动提醒（支持 Monorepo 多工作区清晰列出全部命中控制面及各自读写模式，快照互不覆盖），`Stop` 仅在本轮新建或改写了 `state.md` 时做 ≤40 行、`schema: 1` 与对话黑话快检（内置 4 重防误伤护栏，绝不拦截业务工具调用）；`.groundwork/` 作为项目私有控制面目录，支持 `state.md` ≤40 行总索引 + 同目录按需挂载 `*_contract.md`、`verify_*.py` 与 `decisions.md`；
 - **全场景通用覆盖**：软件工具研发、账目审计核算、专业 PPT、云服务器安全运维、网络工程基线维护、高敏家庭/个人档案、对外商务草稿、文员文档归档及更多工作与生活琐事；
@@ -62,7 +62,7 @@ agy plugin uninstall groundwork
 
 ---
 
-## 6 个核心技能 + 只读验收专家
+## 7 个核心技能 + 只读验收专家
 
 | 入口 | 类型 | 核心作用 | 何时跳过 |
 | :--- | :--- | :--- | :--- |
@@ -72,6 +72,7 @@ agy plugin uninstall groundwork
 | [`/gw-untangle`](skills/gw-untangle/SKILL.md) | 按需协作 | 拒绝创可贴：追首个错误决策、按信任倒金字塔清理杂草、按证据做减法 | 孤立单点小修 |
 | [`/gw-verify`](skills/gw-verify/SKILL.md) | 按需协作 | L1 主会话查实物 / L2 委派只读 [`gw-verifier`](agents/gw-verifier.md) 独立验收，支持正反双向与浸泡核验及 2 次失败熔断 | 尚无产物或仅写计划 |
 | [`/gw-distill`](skills/gw-distill/SKILL.md) | **仅手动** | 沉淀项目技能至 `.agents/skills/`、审计规则瘦身与 24 KB 冷热分层、生成钩子/自动化配方、提醒清理大文件 | 流程尚未跑顺 |
+| [`/gw-run`](skills/gw-run/SKILL.md) | **仅手动** | 全场景门禁自治单入口：基于可选 `.groundwork/policy.json` 与 3 条绿道铁标准，固定脚本编排执行、确定性防作弊审计、L2 洁净室验收、Git/非 Git 双驱动安全落盘与一键回滚 | 未达绿道标准、`manual` 模式或红道人工动作 |
 
 ---
 
@@ -112,6 +113,9 @@ PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.
 node --test scripts/test_hooks.mjs
 # 多仓锁版本只读巡检（每行一个本地项目路径，严禁批量覆写）：
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py --check-list ~/my-groundwork-repos.txt
+# 绿道准入体检、一键回滚与跨项目脱敏一屏摘要（v2.0-alpha，可选）：
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_protocol.py check-readiness <project_dir>
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/gw_ledger.py digest
 # 若本机装有 Antigravity CLI，可再执行官方严格校验：
 agy plugin validate --strict .
 ```

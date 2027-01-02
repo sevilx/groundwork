@@ -23,7 +23,7 @@ SCAN_BINARY_EXTS = {
     ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".zip", ".tar", ".gz",
     ".7z", ".pdf", ".xlsx", ".xls", ".docx", ".doc", ".pyc", ".pyo",
 }
-SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 
 
 def read_plugin_version(plugin_dir: Path) -> str | None:
@@ -51,11 +51,14 @@ def read_plugin_version_safe(plugin_dir: Path) -> tuple[str | None, str | None]:
     return str(data["version"]), None
 
 
-def parse_semver(version: str) -> tuple[int, int, int] | None:
+def parse_semver(version: str) -> tuple[int, int, int, int, str] | None:
     m = SEMVER_RE.fullmatch(version.strip())
     if not m:
         return None
-    return int(m.group(1)), int(m.group(2)), int(m.group(3))
+    prerelease = m.group(4) or ""
+    # Stable release (1) sorts after prerelease (0) for identical MAJOR.MINOR.PATCH
+    is_stable = 0 if prerelease else 1
+    return int(m.group(1)), int(m.group(2)), int(m.group(3)), is_stable, prerelease
 
 
 def ignore_filter(directory: str, names: list[str]) -> set[str]:

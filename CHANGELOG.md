@@ -7,6 +7,19 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增原生组件、参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [2.0.0-alpha.1] - 2027-01-02
+
+### Added
+- **自治协议、3 条绿道准入体检与脱敏 `mise` 备料快照（`scripts/gw_protocol.py`）**：支持完全可选的 `.groundwork/policy.json`（`schema: 1`，`auto` / `supervised` / `manual` 三档模式，无此文件时 100% 向后兼容 `supervised`），内置强制合并受保护裁判区（`.groundwork/policy.json`、`.groundwork/verify_*.py`、`.agents/hooks.json`、`.github/workflows/**`），提供 `check-readiness` 客观体检与零业务原文的 `mise` 快照。
+- **Git / 非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`scripts/gw_land.py`）**：统一提供 `prepare` / `audit` / `land` / `rollback` 四接口；非 Git 目录内置 `.groundwork/.lock` 互斥锁（PID + TTL 防死锁）与 `<=50MB` 目标级前置快照；零 LLM 确定性 `audit` 硬拦截受保护裁判区篡改、不可变原件 SHA-256 字节偏移、测试新增 `skip`/断言净减洗白、草稿标记缺失、未授权删除与越界爆炸半径，并支持自动/一键回滚。
+- **全场景门禁自治单入口技能 `/gw-run`（`skills/gw-run/`）**：新增 `SKILL.md`（`disable-model-invocation: true`）、内容固定的静态参数化脚本 `scripts/gw_flow.py`（通过 `Args` 接参避免重复弹窗，内含 `with_budget` 封顶、Halt vs Fail 区分、同根因连败 2 次自动熔断回滚并附 3 行只读归因写入 `.groundwork/decisions.md`、IDE 扩展 `invoke_subagent` 降级）与 `references/autonomy-guide.md`。
+- **本机 0600 严格白名单脱敏账本与一屏摘要（`scripts/gw_ledger.py`）**：存储于 `~/.gemini/config/groundwork-data/ledger.jsonl`（支持 `GROUNDWORK_DATA_DIR` 覆盖与 `GROUNDWORK_TELEMETRY=0` / 项目 `telemetry: false` 一键关闭），仅保留 9 个严格校验白名单字段与本地随机盐 `project_hash`，任何 I/O 异常静默降级永不阻塞主业务；`digest` 折叠绿道数与回滚率、置顶红道/熔断/待批异常。
+- **全套 v2.0 正反与隐私穿透测试（`scripts/test_v2_engine.py`）**：覆盖准入体检、`mise` 脱敏、5 类防作弊攻击自动回滚、Git 与非 Git 双端落盘回滚/锁冲突/超 50MB 拒覆写、隐私穿透与只读目录 I/O 容错、`gw_flow.py` 编排闭环（auto/supervised/manual/Halt/circuit-break）。
+
+### Improved
+- **Stop 钩子静默白名单埋点（`scripts/gw-stop-check.mjs`、`scripts/test_hooks.mjs`）**：仅在 `state.md` 硬契约违规拦截时静默追加 1 行严格白名单事件至本机账本（绝不新增顶层 `PostToolUse` 钩子，I/O 异常静默放行）。
+- **校验器总定制预算守卫与发版打包清单核验（`scripts/validate.py`、`scripts/sync_to_project.py`、`.github/workflows/release.yml`）**：`validate.py` 新增 `customization-budget` 检查（限制全部技能 description/body 与总预载字节）并支持 SemVer 预发布版本；`release.yml` 打包后自动校验全部 v2 运行时脚本存在且 `scripts/test_*` 零泄露。
+
 ## [1.5.0] - 2027-01-02
 
 ### Added

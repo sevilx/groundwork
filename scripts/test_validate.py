@@ -67,6 +67,15 @@ class TestGroundworkValidator(unittest.TestCase):
             errs = validate.check_skills(repo)
             self.assertTrue(any("exceeds 24000 bytes" in e for e in errs))
 
+    def test_negative_customization_budget_overflow_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            for name in ("gw-pilot", "gw-align", "gw-verify"):
+                sk = repo / "skills" / name / "SKILL.md"
+                sk.write_text(sk.read_text(encoding="utf-8") + "\n" + ("y" * 12000), encoding="utf-8")
+            errs = validate.check_customization_budget(repo)
+            self.assertTrue(any("total skill body bytes" in e for e in errs), errs)
+
     def test_negative_verifier_write_tool_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = self._clone_repo(td)

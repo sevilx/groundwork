@@ -11,7 +11,7 @@
 ### Goal（做什么）
 打造一套**纯净、精简、全场景通用的 Antigravity 原生项目管理插件**，同时服务于**新建项目**与**占比 80% 的存量已建成项目维护/优化**：
 1. **覆盖全领域工作与生活事务**：软件/工具研发、公司账目审计核算、专业 PPT 生成、云服务器安全运维、网络工程架构维护（路由器/防火墙/VLAN/基线封存）、高敏家庭医疗与个人档案维护、公司业务自动处理、文员文档归档及未来更多未列举场景。
-2. **发挥 Antigravity 全组件原生能力且零默认侵入**：6 个高正交通用技能（精简主入口 + `references/` 按需分流）+ 独立只读验收子智能体 `gw-verifier`（`inheritCustomizations: false` 洁净室隔离）+ 仅在 `.groundwork/state.md` 存在时激活的条件规则与零侵入原生条件钩子 `hooks.json`（`SessionStart`/`Stop` 状态护栏）+ 放于 `resources/` 下按需启用的双形态状态模板、`PreToolUse` 安全钩子与长期后台自动化配方。
+2. **发挥 Antigravity 全组件原生能力且零默认侵入**：7 个高正交通用技能（含可选单入口 `/gw-run` 门禁驱动绿道自治闭环；主入口精简 + `references/` 按需分流，受总定制预算守卫约束）+ 独立只读验收子智能体 `gw-verifier`（`inheritCustomizations: false` 洁净室隔离）+ 仅在 `.groundwork/state.md` 存在时激活的条件规则与零侵入原生条件钩子 `hooks.json`（`SessionStart`/`Stop` 状态护栏）+ 放于 `resources/` 下按需启用的双形态状态模板、`PreToolUse` 安全钩子与长期后台自动化配方。
 3. **融合实战级防翻车与跨框架兼容机制**：
    - `Adopt-Existing`：自动探测并轻量链接存量项目已有的 `docs/SPEC.md` / `STATUS.md` / `DECISIONS.md`，绝不制造双真相源；
    - **独立可用 + 柔性协同**：单装即用；环境已有领域专业技能时顶层管节奏与验收、执行交棒给专业技能；
@@ -61,20 +61,20 @@ flowchart LR
 ## 3. 核心目录与模块边界
 
 - `plugin.json` & `assets/logo.svg`：Antigravity 官方 v1 Schema 插件清单与 1:1 矢量图标。
-- `skills/gw-{align,reframe,pilot,untangle,verify,distill}/`：6 个通用技能（每份 `SKILL.md` 均含退场条件与双场景可复制提示词；重分支下沉至 `references/`；`gw-distill/scripts/compare.py` 为纯标准库分数核算脚本）。
+- `skills/gw-{align,reframe,pilot,untangle,verify,distill,run}/`：7 个通用技能（每份 `SKILL.md` 均含退场条件与双场景可复制提示词；重分支下沉至 `references/`；`gw-distill/scripts/compare.py` 为分数核算脚本，`gw-run/scripts/gw_flow.py` 为内容固定的静态参数化自治工作流脚本，支持 `Args` 接参、`with_budget` 封顶、Halt/Fail 熔断回滚与 IDE 扩展 `invoke_subagent` 降级）。
 - `agents/gw-verifier.md`：独立只读验收子智能体（`commandExecutionPolicy: sandbox`、`inheritMcp: false`、`inheritCustomizations: false`，仅 `read_file` / `run_command` / `manage_task` / `send_message`）。
 - `rules/groundwork-state.md`：`trigger: glob`（`.groundwork/state.md, **/.groundwork/state.md`），≤20 行条件纪律。
 - `hooks.json` & `scripts/gw-{session-start,stop-check}.mjs`：跨平台零依赖纯 Node ESM 条件状态钩子（O(1) 顶层检查不扫全盘，非 Groundwork 目录毫秒级静默放行、零临时文件且不拦截工具调用；已接入项目负责单仓及 Monorepo 多工作区冷启动提醒、按路径独立防覆盖基线快照，以及 4 重防误伤护栏下的 `state.md` 硬契约快检）。
 - `resources/{templates,hooks,automations}/`：双形态状态模板、决策日志模板、便携+可选中央委托安全钩子、3 套长期后台自动化配方。
 - `examples/01`–`07`：7 套 100% 脱敏可运行演练场（软件研发重构、账目对账与 SOP 瘦身、云服务器安全运维、高敏私密档案归档、专业 PPT 与对外草稿、网络工程封存基线与防锁死变更、存量台账全链路治理）。
 - `docs/`：`SPEC.md`、`INSTALL_AND_UNINSTALL.md`、`END_TO_END_GUIDE.md`、`CASE_MULTI_WINDOW_OPS.md`、`PROMPT_PLAYBOOK.md`、`SCENARIOS.md`、`EVOLUTION.md`。
-- `scripts/{validate.py,test_validate.py,sync_to_project.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器、反向破坏测试、项目镜像同步与多仓只读版本巡检脚本（`--check-list`）、跨平台条件钩子与 Node 单测、社区模板及 Linux + Windows 双系统 GitHub Actions CI/Release。
+- `scripts/{validate.py,test_validate.py,test_v2_engine.py,sync_to_project.py,gw_protocol.py,gw_land.py,gw_ledger.py,gw-session-start.mjs,gw-stop-check.mjs,test_hooks.mjs}` & `.github/`：纯 Python 标准库校验器（含插件总定制预算守卫）、v2.0 自治协议与备料快照（`gw_protocol.py`）、Git/非 Git 双驱动统一落盘回滚与确定性防作弊硬审计（`gw_land.py`）、本机 0600 严格白名单脱敏账本与一屏摘要（`gw_ledger.py`）、反向破坏与隐私穿透测试、项目镜像同步与多仓只读版本巡检脚本、跨平台条件钩子与 Node 单测，以及 Linux + Windows 双系统 GitHub Actions CI/Release。
 
 ---
 
 ## 4. 验收标准（Definition of Done）
 
-1. `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py` 全部检查项 `OK`（含 `plugin.json` 官方 v1 Schema 与 `description <= 160`、`hooks.json` 与脚本 `0755` 权限、6 个技能/子智能体/规则格式与体积限制、README 表格与链接同步、100% 脱敏扫描）。
+1. `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/validate.py` 全部检查项 `OK`（含 `plugin.json` 官方 v1 Schema 与 `description <= 160`、`hooks.json` 与脚本 `0755` 权限、7 个技能/子智能体/规则格式与插件总定制预算守卫、README 表格与链接同步、100% 脱敏扫描）。
 2. `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py' -v` 与 `node --test scripts/test_hooks.mjs` 全部通过（含正反边界、多工作区控制面、只读多仓 `--check-list` 与故障注入测试），且 `.github/workflows/validate.yml` 覆盖 `ubuntu-latest` + `windows-latest` 双系统矩阵。
 3. 若本机装有 Antigravity CLI，`agy plugin validate --strict --json .` 返回 `findings: []`。
 4. `python3 -B skills/gw-distill/scripts/compare.py` 正向与异常用例实测通过，全部 7 套演练场 `verify_case.py` 在 Linux/Windows 均可运行并精准检出预期缺陷/规则。

@@ -39,6 +39,23 @@ jobs:
             plugin.json hooks.json README.md LICENSE CHANGELOG.md \
             assets/ skills/ agents/ rules/ scripts/ resources/ docs/ examples/ \
             -x "scripts/test_*.py" "scripts/test_*.mjs" "**/__pycache__/*" "**/*.pyc" "**/.DS_Store"
+          python3 -B -c "
+          import sys, zipfile
+          zf = zipfile.ZipFile('dist/groundwork-${VERSION}.zip')
+          names = set(zf.namelist())
+          required = [
+            'plugin.json', 'hooks.json',
+            'scripts/gw-session-start.mjs', 'scripts/gw-stop-check.mjs',
+            'scripts/gw_protocol.py', 'scripts/gw_land.py', 'scripts/gw_ledger.py',
+            'skills/gw-run/SKILL.md', 'skills/gw-run/scripts/gw_flow.py',
+            'skills/gw-run/references/autonomy-guide.md',
+          ]
+          missing = [r for r in required if r not in names]
+          leaked = [n for n in names if n.startswith('scripts/test_')]
+          if missing or leaked:
+            sys.exit(f'Archive check failed: missing={missing} leaked={leaked}')
+          print(f'Archive verified: {len(names)} files, all v2 runtime scripts present, 0 test files leaked.')
+          "
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
