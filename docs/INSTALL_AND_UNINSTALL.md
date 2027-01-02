@@ -119,17 +119,29 @@ rm -rf .agents/plugins/groundwork/.git
 
 ## 五、升级与安全回滚
 
-### 升级到最新版
+### 全局安装升级到最新版
 
 ```bash
 agy plugin uninstall groundwork
 agy plugin install https://github.com/sevilx/groundwork
 ```
 
+### 项目级锁版本原地小步升级（`.agents/plugins/groundwork/`）
+
+如果你的生产仓库采用了「方式 3（项目级锁版本镜像）」，推荐使用仓库自带的纯标准库脚本 `scripts/sync_to_project.py` 原地升级：自动排除 `.git`、`__pycache__`、`.tmp`、`dist` 与 `.groundwork-deny.local`，展示版本变化，并只读扫描业务仓内引用旧版本号的精确 `文件:行号` 供人工核对（**绝不自动篡改业务文件**）：
+
+```bash
+# 1. 先只读预演（默认 dry-run，不写任何文件）
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py /path/to/your-project
+
+# 2. 确认版本号变化与旧版本引用提示后，加 --apply 正式镜像
+PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/sync_to_project.py /path/to/your-project --apply
+```
+
 ### 回滚到指定历史版本（Git Tag）
 
 ```bash
-git clone --branch v1.2.3 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.2.3
+git clone --branch v1.3.0 --depth 1 https://github.com/sevilx/groundwork.git /tmp/groundwork-v1.3.0
 agy plugin uninstall groundwork
-agy plugin install /tmp/groundwork-v1.2.3
+agy plugin install /tmp/groundwork-v1.3.0
 ```

@@ -31,19 +31,43 @@ ALLOWED_MANIFEST_KEYS = {
 }
 
 FORBIDDEN_DISPLAY_TOKENS = ("antigravity", "gemini", "claude", "cursor", "plugin", "mcp")
-FORBIDDEN_VERIFIER_TOOLS = {"write_file", "edit_file"}
+FORBIDDEN_VERIFIER_TOOLS = {"write_file", "edit_file", "invoke_subagent", "run_workflow"}
 MAX_PRELOAD_BYTES = 24_000
 MAX_SKILL_LINES = 500
 MAX_DESC_CHARS = 1024
 
 SANITIZATION_PATTERNS = [
-    (re.compile(r"/home/(?!(?:user|alice|bob|dev|example|runner|ubuntu)(?:/|$))[a-zA-Z0-9._-]+/"), "禁止包含本机个人绝对路径 /home/<user>/"),
+    (
+        re.compile(r"/home/(?!(?:user|alice|bob|dev|example|runner|ubuntu)(?:/|$))[a-zA-Z0-9._-]+/"),
+        "禁止包含本机个人 Linux 用户目录路径 /home/<user>/",
+    ),
     (re.compile(r"[A-Za-z]:[/\\]Users[/\\]", re.I), "禁止包含个人 Windows 用户目录路径"),
     (re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,})\b"), "疑似明文 API Token"),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "疑似明文私钥"),
 ]
+EXTRA_DENY_ENV = "GROUNDWORK_EXTRA_DENY_PATTERNS"
+LOCAL_DENY_FILENAME = ".groundwork-deny.local"
 # Any MAC address outside locally administered RFC 7042 test prefix 02:00:00:xx:xx:xx
 ANY_MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
+
+
+def load_extra_deny_patterns(root: Path) -> list[tuple[re.Pattern[str], str]]:
+    """Load optional runtime/local deny regexes without hardcoding private terms in git."""
+    extras: list[tuple[re.Pattern[str], str]] = []
+    env_raw = os.environ.get(EXTRA_DENY_ENV, "").strip()
+    if env_raw:
+        for chunk in re.split(r"[;\n]+", env_raw):
+            expr = chunk.strip()
+            if expr:
+                extras.append((re.compile(expr, re.I), f"命中环境变量 {EXTRA_DENY_ENV} 自定义敏感词规则"))
+    local_file = root / LOCAL_DENY_FILENAME
+    if local_file.is_file():
+        for line in read_text(local_file).splitlines():
+            expr = line.strip()
+            if not expr or expr.startswith("#"):
+                continue
+            extras.append((re.compile(expr, re.I), f"命中本地 {LOCAL_DENY_FILENAME} 自定义敏感词规则"))
+    return extras
 
 
 def read_text(path: Path) -> str:
@@ -204,13 +228,17 @@ def check_agents(root: Path) -> list[str]:
         errors.append("agents/gw-verifier.md: name must be 'gw-verifier'")
     if fields.get("model") != "inherit":
         errors.append("agents/gw-verifier.md: model must be 'inherit' (no hardcoded model name)")
+    if fields.get("commandExecutionPolicy") != "sandbox":
+        errors.append("agents/gw-verifier.md: commandExecutionPolicy must be 'sandbox'")
+    if str(fields.get("inheritMcp", "")).lower() != "false":
+        errors.append("agents/gw-verifier.md: inheritMcp must be false")
     tools = fields.get("tools")
     if not isinstance(tools, list) or not tools:
         errors.append("agents/gw-verifier.md: tools allowlist must be explicitly declared")
     else:
         leaked = sorted(FORBIDDEN_VERIFIER_TOOLS.intersection(tools))
         if leaked:
-            errors.append(f"agents/gw-verifier.md: read-only verifier must NOT have write/edit tools: {leaked}")
+            errors.append(f"agents/gw-verifier.md: read-only verifier must NOT have forbidden tools: {leaked}")
     return errors
 
 
@@ -291,8 +319,14 @@ def check_relative_links(root: Path) -> list[str]:
         if ".git" in path.parts:
             continue
         text = read_text(path)
-        for target in re.findall(r"\]\(([^)\s]+)\)", text):
-            if target.startswith(("http://", "https://", "#", "mailto:", "file://")):
+        # Strip fenced code blocks and inline code literals before scanning Markdown links
+        cleaned = re.sub(r"```[\s\S]*?```", "", text)
+        cleaned = re.sub(r"`[^`\n]+`", "", cleaned)
+        for target in re.findall(r"\]\(([^)\s]+)\)", cleaned):
+            if target.startswith("file://"):
+                errors.append(f"{path.relative_to(root)}: 禁止在开源/跨端文档中使用本地 file:// 链接 {target!r}")
+                continue
+            if target.startswith(("http://", "https://", "#", "mailto:")):
                 continue
             rel_target = target.split("#")[0]
             if not rel_target:
@@ -305,8 +339,11 @@ def check_relative_links(root: Path) -> list[str]:
 def check_sanitization(root: Path) -> list[str]:
     errors: list[str] = []
     skip_dirs = {".git", "__pycache__", ".tmp", "dist"}
+    patterns = list(SANITIZATION_PATTERNS) + load_extra_deny_patterns(root)
     for path in sorted(root.rglob("*")):
         if not path.is_file() or any(part in skip_dirs for part in path.parts):
+            continue
+        if path.name == LOCAL_DENY_FILENAME:
             continue
         # Skip self validator file because it intentionally contains detection regexes
         if path.resolve() == Path(__file__).resolve():
@@ -318,7 +355,7 @@ def check_sanitization(root: Path) -> list[str]:
         except UnicodeDecodeError:
             continue
         rel = path.relative_to(root)
-        for pattern, msg in SANITIZATION_PATTERNS:
+        for pattern, msg in patterns:
             if pattern.search(text):
                 errors.append(f"{rel}: {msg}")
         for mac in ANY_MAC_RE.findall(text):

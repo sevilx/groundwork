@@ -32,6 +32,8 @@ FORBIDDEN_GIT_EXTS = {
     ".key",
     ".p12",
     ".pfx",
+    ".backup",
+    # WireGuard / 路由器 / SSH 等高敏项目可按需追加 ".conf"，并在文件名规则中增加 routers.yaml 等专属凭据文件
 }
 
 DANGEROUS_CMD_PATTERNS = [
@@ -62,7 +64,14 @@ def evaluate(payload: dict) -> dict[str, str]:
             for raw_tok in cmd.split():
                 tok = raw_tok.strip("\"'")
                 p = Path(tok)
-                if p.name == ".env" or p.name.endswith(".env") or p.suffix.lower() in FORBIDDEN_GIT_EXTS:
+                name_low = p.name.lower()
+                is_example_env = name_low == ".env.example" or name_low.endswith(".env.example")
+                is_env_secret = (
+                    name_low == ".env"
+                    or name_low.startswith(".env.")
+                    or name_low.endswith(".env")
+                ) and not is_example_env
+                if is_env_secret or p.suffix.lower() in FORBIDDEN_GIT_EXTS:
                     return {
                         "decision": "deny",
                         "reason": f"[Groundwork Guard] 禁止将敏感/原件文件 {tok} 加入 Git 暂存区。",
@@ -71,8 +80,9 @@ def evaluate(payload: dict) -> dict[str, str]:
     if name in ("write_file", "edit_file"):
         path_str = str(args.get("Path", ""))
         p = Path(path_str)
-        is_example_env = p.name == ".env.example" or p.name.endswith(".env.example")
-        is_plaintext_env = p.name == ".env" or p.name.startswith(".env.") or p.name.endswith(".env")
+        name_low = p.name.lower()
+        is_example_env = name_low == ".env.example" or name_low.endswith(".env.example")
+        is_plaintext_env = name_low == ".env" or name_low.startswith(".env.") or name_low.endswith(".env")
         if is_plaintext_env and not is_example_env:
             return {
                 "decision": "deny",

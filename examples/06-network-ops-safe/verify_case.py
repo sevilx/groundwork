@@ -46,6 +46,18 @@ def audit_script(script_path: Path) -> list[str]:
     elif accept_idx is not None and accept_idx < drop_idx:
         errors.append("规则顺序致命错误：vlan56-lab 的 accept 规则排在了 `drop -> bridge-lan` 之前，导致隔离形同虚设")
 
+    # Check 5: Post-redaction syntax regression - balanced unescaped double quotes per non-comment line
+    for raw_no, raw_line in enumerate(script_path.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        # Count unescaped double quotes on single-line commands (skip multi-line brace/continuation blocks)
+        if stripped.endswith("\\") or stripped.startswith("{") or stripped.endswith("{"):
+            continue
+        unescaped_quotes = len(re.findall(r'(?<!\\)"', stripped))
+        if unescaped_quotes % 2 != 0:
+            errors.append(f"脱敏/编辑语法破坏：第 {raw_no} 行存在未成对的双引号，可能导致脚本解析失败")
+
     return errors
 
 

@@ -11,7 +11,7 @@ session_mode: read-only-advisory
 
 ## 1. 目标与目录边界
 - 目标：<一句话业务/维护目标>
-- 控制面与已有真相源指针（Adopt-Existing）：`STATUS.md` / `DECISIONS.md` / `PROJECT_ARCHIVE_INDEX.md` / `.groundwork/*_contract.md`
+- 控制面与已有真相源指针（Adopt-Existing）：`STATUS.md` / `DECISIONS.md` / `PROJECT_ARCHIVE_INDEX.md` / `.groundwork/*_contract.md`（仅 `state.md` 维护当前阶段；已完成阶段 >3 行折叠为 1 行归档指针）
 - 写入模式：默认 `[只读咨询]`；仅用户明确授权时切 `[单窗口落盘]`
 
 ## 2. 隐私、原件与防错红线

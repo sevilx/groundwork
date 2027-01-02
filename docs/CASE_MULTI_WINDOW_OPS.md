@@ -184,6 +184,17 @@ Get-FileHash .\edge-gateway\docs\*.md -Algorithm SHA256
    - 引用的行号和字节数是否来自 `grep -n` / `wc -c` 真实命令输出（而非估算）？
    - 只读验收结束后，工作区是否保持 0 个新增 `__pycache__` / `.pyc`？
 
+### 跨 OS 同步文件权限收敛与 `tarfile` 安全解包检查（Windows ↔ Linux 必查）
+
+如果项目使用自研 Python `tarfile` 跨 Windows 与 Linux 同步，务必补上两条防线，并在 L2 验收时抽查：
+- **打包与解包边界**：Windows 打包端显式归一化权限（文本 `0o644`、脚本按需 `0o755`）；Linux 解压端逐项校验 `m.isfile()`、`not m.name.startswith("/")`、`".." not in Path(m.name).parts`（阻断符号链接/硬链接/设备节点/路径穿越），并优先使用 Python 3.12+ 的 `tf.extractall(path=root, filter="data")`。
+- **3 行只读权限直方图核查命令（确认零 `0666` / `o+w` 越权文件，控制目录建议 `750/640`）**：
+  ```bash
+  find . -maxdepth 4 -type f -perm -0002 -not -path './.git/*'
+  find . -maxdepth 3 -type f -not -path './.git/*' -exec stat -c '%a' {} + | sort | uniq -c
+  stat -c '%a %n' .groundwork .groundwork/state.md 2>/dev/null || true
+  ```
+
 ---
 
 ## 六、旧窗口处置与防多窗覆盖 3 条铁律

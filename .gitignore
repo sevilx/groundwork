@@ -9,6 +9,7 @@ Thumbs.db
 # Local secrets & sensitive originals (never commit)
 .env
 .env.*
+.groundwork-deny.local
 *.pem
 *.key
 *.p12

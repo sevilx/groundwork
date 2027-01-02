@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "resources" / "automations"))
 
 import compare
 import guard_example
+import sync_to_project
 import validate
 import watch_inbox
 
@@ -74,6 +75,24 @@ class TestGroundworkValidator(unittest.TestCase):
             errs = validate.check_agents(repo)
             self.assertTrue(any("write_file" in e for e in errs))
 
+    def test_negative_verifier_isolation_and_orchestration_blocked(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            ag = repo / "agents" / "gw-verifier.md"
+            orig = ag.read_text(encoding="utf-8")
+
+            ag.write_text(orig.replace("inheritMcp: false", "inheritMcp: true"), encoding="utf-8")
+            errs = validate.check_agents(repo)
+            self.assertTrue(any("inheritMcp" in e for e in errs))
+
+            ag.write_text(orig.replace("commandExecutionPolicy: sandbox", "commandExecutionPolicy: unrestricted"), encoding="utf-8")
+            errs = validate.check_agents(repo)
+            self.assertTrue(any("commandExecutionPolicy" in e for e in errs))
+
+            ag.write_text(orig.replace("- send_message", "- send_message\n  - invoke_subagent"), encoding="utf-8")
+            errs = validate.check_agents(repo)
+            self.assertTrue(any("invoke_subagent" in e for e in errs))
+
     def test_negative_always_on_rule_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = self._clone_repo(td)
@@ -90,6 +109,22 @@ class TestGroundworkValidator(unittest.TestCase):
             errs = validate.check_relative_links(repo)
             self.assertTrue(any("NON_EXISTENT.md" in e for e in errs))
 
+    def test_negative_file_uri_blocked_and_code_blocks_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            doc = repo / "docs" / "link_check_test.md"
+            doc.write_text(
+                "# Code block & inline literal exempted\n"
+                "```markdown\n[ignored](docs/DOES_NOT_EXIST.md)\n[ignored2](file:///tmp/demo.md)\n```\n"
+                "Inline `[also-ignored](file:///tmp/inline.md)` should pass.\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(validate.check_relative_links(repo), [])
+
+            doc.write_text("[bad-local](file:///tmp/demo.md)\n", encoding="utf-8")
+            errs = validate.check_relative_links(repo)
+            self.assertTrue(any("file://" in e for e in errs))
+
     def test_negative_sanitization_leak_blocked(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = self._clone_repo(td)
@@ -99,7 +134,34 @@ class TestGroundworkValidator(unittest.TestCase):
             leak.write_text(f"Leaked MAC {fake_mac} and path {fake_path}", encoding="utf-8")
             errs = validate.check_sanitization(repo)
             self.assertTrue(any("MAC" in e for e in errs))
-            self.assertTrue(any("绝对路径" in e for e in errs))
+            self.assertTrue(any("用户目录" in e for e in errs))
+
+    def test_validator_source_self_clean_and_extra_deny_injection(self) -> None:
+        val_src = (ROOT / "scripts" / "validate.py").read_text(encoding="utf-8")
+        for pat, msg in validate.SANITIZATION_PATTERNS:
+            self.assertIsNone(pat.search(val_src), f"validate.py itself matched sanitization rule: {msg}")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._clone_repo(td)
+            probe = repo / "docs" / "custom_probe.md"
+            probe.write_text("Target host: secret-internal.example.invalid\n", encoding="utf-8")
+            self.assertEqual(validate.check_sanitization(repo), [])
+
+            old_env = os.environ.get(validate.EXTRA_DENY_ENV)
+            try:
+                os.environ[validate.EXTRA_DENY_ENV] = r"secret-internal\.example\.invalid"
+                errs_env = validate.check_sanitization(repo)
+                self.assertTrue(any("GROUNDWORK_EXTRA_DENY_PATTERNS" in e for e in errs_env))
+            finally:
+                if old_env is None:
+                    os.environ.pop(validate.EXTRA_DENY_ENV, None)
+                else:
+                    os.environ[validate.EXTRA_DENY_ENV] = old_env
+
+            (repo / validate.LOCAL_DENY_FILENAME).write_text("# local deny\nsecret-internal\\.example\\.invalid\n", encoding="utf-8")
+            errs_local = validate.check_sanitization(repo)
+            self.assertTrue(any(validate.LOCAL_DENY_FILENAME in e for e in errs_local))
+            self.assertFalse(any(e.startswith(validate.LOCAL_DENY_FILENAME) for e in errs_local))
 
 
 class TestHelpers(unittest.TestCase):
@@ -122,12 +184,22 @@ class TestHelpers(unittest.TestCase):
         self.assertEqual(deny_secret_env_write["decision"], "deny")
         deny_secret_env_edit = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/prod.env"}}})
         self.assertEqual(deny_secret_env_edit["decision"], "deny")
+        deny_upper_env_write = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/Secret.ENV"}}})
+        self.assertEqual(deny_upper_env_write["decision"], "deny")
+        deny_mixed_env_edit = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/PROD.Env"}}})
+        self.assertEqual(deny_mixed_env_edit["decision"], "deny")
+        deny_git_upper_env = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add Secret.ENV"}}})
+        self.assertEqual(deny_git_upper_env["decision"], "deny")
+        deny_git_backup = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add router_dump.backup"}}})
+        self.assertEqual(deny_git_backup["decision"], "deny")
         deny_nft = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "nft flush ruleset"}}})
         self.assertEqual(deny_nft["decision"], "deny")
         allow_example = guard_example.evaluate({"toolCall": {"name": "write_file", "args": {"Path": "/repo/.env.example"}}})
         self.assertEqual(allow_example["decision"], "allow")
-        allow_prefixed_example = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/prod.env.example"}}})
+        allow_prefixed_example = guard_example.evaluate({"toolCall": {"name": "edit_file", "args": {"Path": "/repo/prod.ENV.example"}}})
         self.assertEqual(allow_prefixed_example["decision"], "allow")
+        allow_git_example = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add .env.example"}}})
+        self.assertEqual(allow_git_example["decision"], "allow")
         allow_md = guard_example.evaluate({"toolCall": {"name": "run_command", "args": {"CommandLine": "git add README.md"}}})
         self.assertEqual(allow_md["decision"], "allow")
 
@@ -221,6 +293,54 @@ class TestHelpers(unittest.TestCase):
             good_gi.write_text("*\n!*/\n!*.md\n.groundwork/\n.groundwork/**\n", encoding="utf-8")
             r_good = subprocess.run([sys.executable, "-B", str(verifier), "--gitignore", str(good_gi)], env=env, text=True, capture_output=True)
             self.assertEqual(r_good.returncode, 0, r_good.stdout + r_good.stderr)
+
+    def test_sandbox_06_quote_balance_regression(self) -> None:
+        verifier = ROOT / "examples" / "06-network-ops-safe" / "verify_case.py"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        with tempfile.TemporaryDirectory() as td:
+            safe_rsc = Path(td) / "safe.rsc"
+            safe_rsc.write_text(
+                '/export file=pre_change compact\n'
+                '/ip firewall filter add chain=forward in-interface=vlan56-lab out-interface=bridge-lan action=drop comment="lab56: isolate"\n'
+                '/ip firewall filter add chain=forward in-interface=vlan56-lab out-interface-list=WAN action=accept comment="lab56: wan"\n',
+                encoding="utf-8",
+            )
+            r_ok = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(safe_rsc)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+
+            broken_rsc = Path(td) / "broken_quote.rsc"
+            broken_rsc.write_text(
+                '/export file=pre_change compact\n'
+                '/ip firewall filter add chain=forward in-interface=vlan56-lab out-interface=bridge-lan action=drop comment="lab56: broken quote\n',
+                encoding="utf-8",
+            )
+            r_bad = subprocess.run([sys.executable, "-B", str(verifier), "--script", str(broken_rsc)], env=env, text=True, capture_output=True)
+            self.assertEqual(r_bad.returncode, 1)
+            self.assertIn("未成对的双引号", r_bad.stdout)
+
+    def test_sync_to_project_dry_run_and_apply(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td) / "biz-repo"
+            pinned = proj / ".agents" / "plugins" / "groundwork"
+            pinned.mkdir(parents=True)
+            (pinned / "plugin.json").write_text(json.dumps({"name": "groundwork", "version": "1.2.1"}), encoding="utf-8")
+            readme = proj / "README.md"
+            orig_readme = "# Business Repo\nPinned Groundwork version: 1.2.1\n"
+            readme.write_text(orig_readme, encoding="utf-8")
+
+            dry = sync_to_project.sync_plugin(ROOT, proj, apply=False)
+            self.assertEqual(dry["mode"], "dry-run")
+            self.assertEqual(dry["old_version"], "1.2.1")
+            self.assertEqual(sync_to_project.read_plugin_version(pinned), "1.2.1")
+            self.assertTrue(any(rel == "README.md" and lineno == 2 for rel, lineno, _ in dry["stale_refs"]))
+
+            applied = sync_to_project.sync_plugin(ROOT, proj, apply=True)
+            self.assertEqual(applied["mode"], "apply")
+            self.assertEqual(sync_to_project.read_plugin_version(pinned), applied["new_version"])
+            self.assertFalse((pinned / ".git").exists())
+            self.assertFalse((pinned / "__pycache__").exists())
+            # Must never auto-edit business files
+            self.assertEqual(readme.read_text(encoding="utf-8"), orig_readme)
 
 
 if __name__ == "__main__":

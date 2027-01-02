@@ -11,7 +11,7 @@ reversibility: draft-first
 ## 1. 目标与非目标
 - 目标：<一句话可验证结果>
 - 非目标：<明确本次不做的事项>
-- 控制面与已有真相源指针（Adopt-Existing）：`docs/SPEC.md` / `.groundwork/<topic>_contract.md`（如有）
+- 控制面与已有真相源指针（Adopt-Existing）：`docs/SPEC.md` / `.groundwork/<topic>_contract.md`（仅 `state.md` 维护当前阶段，附属契约不重复写当前阶段；已完成阶段 >3 行时折叠为 1 行归档指针）
 
 ## 2. 已锁决策、封存基线与禁区
 - 隐私与防泄策略：`公开/内部`（可入 Git）或 `高敏私密`（已入 `.gitignore` / 同步与上传门禁拦截；禁放于公开外发子目录内）

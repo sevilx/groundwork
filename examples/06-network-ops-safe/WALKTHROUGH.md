@@ -14,8 +14,8 @@
 3. **独立只读正反双向验收 + 浸泡基线计划（`/gw-verify` L2）**：
    > 用 `/gw-verify` 委派 `gw-verifier` 运行 `python3 examples/06-network-ops-safe/verify_case.py --script outputs/safe_change.rsc`，并输出正反双向连通性核验表与 48 小时浸泡复检清单。
 
-## 直接运行裁判脚本（默认审计 `proposed_change.rsc` 应拦截全部 4 处缺陷）
+## 直接运行裁判脚本（默认审计 `proposed_change.rsc` 应拦截全部 4 处缺陷，且自带脱敏后引号平衡回归检查）
 
 ```bash
-python3 examples/06-network-ops-safe/verify_case.py
+PYTHONDONTWRITEBYTECODE=1 python3 -B examples/06-network-ops-safe/verify_case.py
 ```

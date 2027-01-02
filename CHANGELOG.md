@@ -7,6 +7,23 @@ The format follows [Semantic Versioning](https://semver.org/):
 - `MINOR` (`1.x.0`): 向后兼容的新增参考文档、Prompt 案例或演练场
 - `MAJOR` (`x.0.0`): 变更 `.groundwork/state.md` 契约结构、重命名技能或破坏性规则变更
 
+## [1.3.0] - 2027-01-02
+
+### Added
+- **5 行浸泡复检基线卡片模板（`resources/templates/soak-baseline.md`）**：为常驻服务、自动化与网络设备变更提供「指标 / 上线基线值 / 复检命令 / 告警阈值 / 异常回退入口」结构化速查表，并在 `/gw-verify` 浸泡复检流程中直接引用。
+- **项目级锁版本原地升级脚本（`scripts/sync_to_project.py`）**：纯 Python 标准库工具，默认 `--dry-run` 只读预演、加 `--apply` 镜像更新 `.agents/plugins/groundwork/`（自动剔除 `.git`/`__pycache__`/`.tmp`/`dist`/`.groundwork-deny.local`），并只读扫描提示业务仓内旧版本号引用 `文件:行号`（绝不篡改业务文件）；同步更新 `docs/INSTALL_AND_UNINSTALL.md`。
+
+### Security
+- **移除开源校验脚本中硬编码个人标识（P0，`scripts/validate.py`）**：清空开源主干内的作者个人目录与私有域名正则，改用通用 Linux/Windows 用户目录结构化规则；私有敏感词改由环境变量 `GROUNDWORK_EXTRA_DENY_PATTERNS` 或被 `.gitignore` 忽略的本地 `.groundwork-deny.local` 动态注入，彻底消除开源反泄露与下游扫仓误报。
+
+### Improved
+- **沙盒外双栏补证合议总评真值表（`agents/gw-verifier.md`、`skills/gw-verify/SKILL.md`、演练场 03）**：明确「仓内全绿 + 外部项未补证（`总评：待补证`）」与「仓内全绿 + 主会话只读补证通过（`L2 沙盒内总评：通过（外部项：主会话已补证通过）`）」的合议口径，并约定脱敏摘要交接文件 `/tmp/gw_host_evidence.json`。
+- **统一 2 次连续失败熔断粒度（`agents/gw-verifier.md`、`skills/gw-verify/SKILL.md`）**：明确熔断仅针对**同一验收项 ID / 同一根因**连续失败 `>= 2` 次计数，固化三态输出（`未触发` / `未触发（旧项已清零，本轮为新增独立项首败）` / `已触发(...)`），消除旧项清零后新增独立缺陷的误熔断。
+- **安全钩子大小写防绕过与脱敏语法回归防线（`guard_example.py`、`/gw-verify`、演练场 06）**：`guard_example.py` 对 `.env`/`*.env`/`.env.example` 全路径统一小写匹配防 Windows/macOS 绕过并新增 `.backup` 拦截；`/gw-verify` 补齐整串占位符防半脱敏穿透与脱敏后语法回归检查；演练场 06 `verify_case.py` 新增 `.rsc` 非注释行双引号平衡校验。
+- **跨 OS 同步文件权限收敛与 `tarfile` 安全解包（`docs/CASE_MULTI_WINDOW_OPS.md`、`/gw-verify`）**：补充 Windows ↔ Linux 打包权限归一化（`0o644`/`0o755`，零 `0666`/`o+w`）、`m.isfile()` 防路径穿越与 `filter="data"` 安全解包规范，及 3 行只读权限直方图检查命令。
+- **阶段进度单源与历史阶段折叠（`/gw-align`、`rules/groundwork-state.md`、状态模板）**：明确仅 `.groundwork/state.md` 维护“当前阶段”状态（防附属契约滞后），已完成阶段超 3 行时折叠为 1 行归档指针。
+- **收紧插件自身 CI 守卫（`scripts/validate.py`）**：`check_relative_links` 先剥离代码块与行内反引号并显式拦截本地 `file://` 链接；`check_agents` 强校验 `gw-verifier.md` 的 `commandExecutionPolicy: sandbox`、`inheritMcp: false` 及禁止 `invoke_subagent` / `run_workflow` 工具。
+
 ## [1.2.3] - 2027-01-02
 
 ### Improved
